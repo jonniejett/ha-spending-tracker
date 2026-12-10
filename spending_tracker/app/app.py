@@ -61,7 +61,8 @@ class PlaidError(Exception):
 def plaid_post(endpoint, body):
     """Send one request to Plaid. Every request includes your keys."""
     payload = {"client_id": PLAID_CLIENT_ID, "secret": PLAID_SECRET, **body}
-    resp = requests.post(f"{PLAID_BASE_URL}{endpoint}", json=payload, timeout=30)
+    base = PLAID_URLS.get(PLAID_ENV, PLAID_URLS["sandbox"])
+    resp = requests.post(f"{base}{endpoint}", json=payload, timeout=30)
     data = resp.json()
     if resp.status_code != 200:
         # Plaid explains what went wrong in these fields
@@ -139,7 +140,10 @@ def exchange_token():
 @app.route("/api/save-keys", methods=["POST"])
 def save_keys():
     """Check the keys typed into the web page, then save them in plaid-keys.txt."""
-    global PLAID_CLIENT_ID, PLAID_SECRET
+    global PLAID_CLIENT_ID, PLAID_SECRET, PLAID_ENV
+    new_env = request.json.get("environment") or PLAID_ENV
+    if new_env not in PLAID_URLS:
+        return jsonify({"error": "Unknown environment."}), 400
     client_id = "".join((request.json.get("client_id") or "").split())
     secret = "".join((request.json.get("secret") or "").split())
     if not client_id or not secret:
@@ -149,11 +153,11 @@ def save_keys():
     if not re.fullmatch(r"[0-9a-f]{24}", client_id):
         return jsonify({"error": f"The client_id doesn't look right. It should be 24 letters and numbers; you pasted {len(client_id)} characters."}), 400
     if not re.fullmatch(r"[0-9a-f]{30}", secret):
-        return jsonify({"error": f"The secret doesn't look right. A Sandbox secret is 30 letters and numbers; you pasted {len(secret)} characters."}), 400
+        return jsonify({"error": f"The secret doesn't look right. A Plaid secret is 30 letters and numbers; you pasted {len(secret)} characters."}), 400
 
     # Ask Plaid whether these keys work before saving them
-    old = (PLAID_CLIENT_ID, PLAID_SECRET)
-    PLAID_CLIENT_ID, PLAID_SECRET = client_id, secret
+    old = (PLAID_CLIENT_ID, PLAID_SECRET, PLAID_ENV)
+    PLAID_CLIENT_ID, PLAID_SECRET, PLAID_ENV = client_id, secret, new_env
     try:
         plaid_post("/link/token/create", {
             "client_name": "My Spending Tracker",
@@ -163,12 +167,29 @@ def save_keys():
             "language": "en",
         })
     except PlaidError as e:
-        PLAID_CLIENT_ID, PLAID_SECRET = old
+        PLAID_CLIENT_ID, PLAID_SECRET, PLAID_ENV = old
         msg = str(e)
+        row = "Production" if new_env == "production" else "Sandbox"
         if "INVALID_API_KEYS" in msg:
-            msg = ("Plaid says these keys don't match. Make sure the second box has the secret from the "
-                   "Sandbox row (not Production), and that both codes are from the same Plaid account.")
+            msg = (f"Plaid says these keys don't match. Make sure the second box has the secret from the "
+                   f"{row} row, and that both codes are from the same Plaid account.")
         return jsonify({"error": msg}), 400
+
+    # A bank connected in test mode doesn't work with real keys (and the other way round),
+    # so switching between them starts fresh.
+    if new_env != old[2]:
+        data = load_data()
+        if data.get("access_token"):
+            try:
+                PLAID_ENV = old[2]
+                PLAID_CLIENT_ID, PLAID_SECRET = old[0], old[1]
+                plaid_post("/item/remove", {"access_token": data["access_token"]})
+            except Exception:
+                pass
+            finally:
+                PLAID_CLIENT_ID, PLAID_SECRET, PLAID_ENV = client_id, secret, new_env
+        if os.path.exists(DATA_FILE):
+            os.remove(DATA_FILE)
 
     with open(os.path.join(DATA_DIR, "plaid-keys.txt"), "w") as f:
         f.write("# Your Plaid keys (saved by the app)\n")

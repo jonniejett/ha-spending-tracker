@@ -65,15 +65,20 @@
   <div id="keysForm" class="card hidden" style="max-width:520px;margin:24px auto">
     <h2>Step 1: Enter your Plaid keys</h2>
     <p class="label">Find these on dashboard.plaid.com under Developers &rarr; Keys. Copy each one and paste it into its box.</p>
+    <p><label>Which bank data?<br>
+      <select id="envInput" style="width:100%;padding:8px;font:inherit">
+        <option value="sandbox">Test bank (fake data) - use the Sandbox secret</option>
+        <option value="production">My real bank - use the Production secret</option>
+      </select></label></p>
     <p><label>client_id<br><input id="clientIdInput" autocomplete="off" style="width:100%;padding:8px;font:inherit"></label></p>
-    <p><label>Sandbox secret<br><input id="secretInput" autocomplete="off" style="width:100%;padding:8px;font:inherit"></label></p>
+    <p><label id="secretLabel">Sandbox secret<br><input id="secretInput" autocomplete="off" style="width:100%;padding:8px;font:inherit"></label></p>
     <button id="saveKeysBtn" class="primary">Save keys</button>
   </div>
 
   <!-- Shown before a bank is connected -->
   <div id="welcome" class="card welcome hidden">
     <h2>Connect a bank to get started</h2>
-    <p class="label">In Sandbox mode, use username <b>user_good</b> and password <b>pass_good</b>.</p>
+    <p class="label" id="sandboxHint">In Sandbox mode, use username <b>user_good</b> and password <b>pass_good</b>.</p>
     <button id="connectBtn" class="primary">Connect a bank</button>
   </div>
 
@@ -149,13 +154,21 @@ function showDashboard() {
   show("dashboard"); show("refreshBtn"); show("disconnectBtn"); show("monthPicker");
 }
 
+$("envInput").onchange = () => {
+  const prod = $("envInput").value === "production";
+  $("secretLabel").firstChild.textContent = prod ? "Production secret" : "Sandbox secret";
+};
+
 // ---- Save the keys typed into the form ----
 $("saveKeysBtn").onclick = async () => {
   try {
     await api("api/save-keys", { method: "POST", body: JSON.stringify({
-      client_id: $("clientIdInput").value, secret: $("secretInput").value }) });
+      client_id: $("clientIdInput").value, secret: $("secretInput").value,
+      environment: $("envInput").value }) });
     show("keysForm", false);
     message("Keys checked and saved!");
+    const env = $("envInput").value;
+    $("envBadge").textContent = env === "sandbox" ? "Sandbox (test data)" : "Live data";
     const st = await api("api/status");
     if (st.connected) { showDashboard(); await refresh(); } else { show("welcome"); }
   } catch (e) { message(e.message, "error"); }
