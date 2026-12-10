@@ -55,6 +55,7 @@
   <select id="monthPicker" class="hidden"></select>
   <button id="refreshBtn" class="hidden">Refresh</button>
   <button id="disconnectBtn" class="hidden">Disconnect</button>
+  <button id="changeKeysBtn" class="hidden">Change keys</button>
 </header>
 
 <main>
@@ -134,6 +135,7 @@ async function start() {
     show("keysForm");
     return;
   }
+  show("changeKeysBtn");
   if (s.connected) {
     showDashboard();
     await refresh();
@@ -153,9 +155,16 @@ $("saveKeysBtn").onclick = async () => {
     await api("api/save-keys", { method: "POST", body: JSON.stringify({
       client_id: $("clientIdInput").value, secret: $("secretInput").value }) });
     show("keysForm", false);
-    message("Keys saved! Now connect a bank.");
-    show("welcome");
+    message("Keys checked and saved!");
+    const st = await api("api/status");
+    if (st.connected) { showDashboard(); await refresh(); } else { show("welcome"); }
   } catch (e) { message(e.message, "error"); }
+};
+
+$("changeKeysBtn").onclick = () => {
+  show("welcome", false); show("dashboard", false);
+  $("clientIdInput").value = ""; $("secretInput").value = "";
+  message(""); show("keysForm");
 };
 
 // ---- Connect a bank with Plaid Link ----
@@ -173,7 +182,10 @@ $("connectBtn").onclick = async () => {
       onExit: (err) => { if (err) message(err.display_message || err.error_message, "error"); },
     });
     handler.open();
-  } catch (e) { message(e.message, "error"); }
+  } catch (e) {
+    message(e.message, "error");
+    if (e.message.includes("INVALID_API_KEYS")) { show("welcome", false); show("keysForm"); }
+  }
 };
 
 // ---- Refresh: pull any new transactions, then redraw ----

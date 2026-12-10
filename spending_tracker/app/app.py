@@ -12,6 +12,7 @@ Run it with:  python app.py   then open http://localhost:5050
 
 import json
 import os
+import re
 import time
 from collections import defaultdict
 from datetime import date
@@ -137,19 +138,45 @@ def exchange_token():
 
 @app.route("/api/save-keys", methods=["POST"])
 def save_keys():
-    """Save the keys typed into the web page into plaid-keys.txt."""
+    """Check the keys typed into the web page, then save them in plaid-keys.txt."""
     global PLAID_CLIENT_ID, PLAID_SECRET
-    client_id = (request.json.get("client_id") or "").strip()
-    secret = (request.json.get("secret") or "").strip()
+    client_id = "".join((request.json.get("client_id") or "").split())
+    secret = "".join((request.json.get("secret") or "").split())
     if not client_id or not secret:
         return jsonify({"error": "Please fill in both boxes."}), 400
+    if client_id == secret:
+        return jsonify({"error": "Both boxes have the same code. The second box needs the Sandbox secret, not the client_id."}), 400
+    if not re.fullmatch(r"[0-9a-f]{24}", client_id):
+        return jsonify({"error": f"The client_id doesn't look right. It should be 24 letters and numbers; you pasted {len(client_id)} characters."}), 400
+    if not re.fullmatch(r"[0-9a-f]{30}", secret):
+        return jsonify({"error": f"The secret doesn't look right. A Sandbox secret is 30 letters and numbers; you pasted {len(secret)} characters."}), 400
+
+    # Ask Plaid whether these keys work before saving them
+    old = (PLAID_CLIENT_ID, PLAID_SECRET)
+    PLAID_CLIENT_ID, PLAID_SECRET = client_id, secret
+    try:
+        plaid_post("/link/token/create", {
+            "client_name": "My Spending Tracker",
+            "user": {"client_user_id": "local-user"},
+            "products": ["transactions"],
+            "country_codes": ["US"],
+            "language": "en",
+        })
+    except PlaidError as e:
+        PLAID_CLIENT_ID, PLAID_SECRET = old
+        msg = str(e)
+        if "INVALID_API_KEYS" in msg:
+            msg = ("Plaid says these keys don't match. Make sure the second box has the secret from the "
+                   "Sandbox row (not Production), and that both codes are from the same Plaid account.")
+        return jsonify({"error": msg}), 400
+
     with open(os.path.join(DATA_DIR, "plaid-keys.txt"), "w") as f:
         f.write("# Your Plaid keys (saved by the app)\n")
         f.write(f"PLAID_CLIENT_ID={client_id}\n")
         f.write(f"PLAID_SECRET={secret}\n")
         f.write(f"PLAID_ENV={PLAID_ENV}\n")
-    PLAID_CLIENT_ID, PLAID_SECRET = client_id, secret
     return jsonify({"ok": True})
+
 
 @app.route("/api/status")
 def status():
