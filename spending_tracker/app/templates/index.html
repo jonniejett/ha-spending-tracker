@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Spending Tracker</title>
+<!-- Plaid's own script: this draws the "connect your bank" pop-up -->
+<script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #6b7280;
+    --line: #e5e7eb; --accent: #2563eb; --out: #b91c1c; --in: #15803d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { background: var(--card); border-bottom: 1px solid var(--line);
+           padding: 16px 24px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header h1 { font-size: 20px; margin: 0; flex: 1; }
+  .env { font-size: 12px; padding: 3px 8px; border-radius: 99px; background: #fef3c7; color: #92400e; }
+  main { max-width: 1000px; margin: 24px auto; padding: 0 16px; }
+  button, select { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+                   background: var(--card); cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:disabled { opacity: .6; cursor: wait; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+          padding: 20px; margin-bottom: 20px; }
+  .card h2 { font-size: 16px; margin: 0 0 14px; }
+  .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; }
+  .big { font-size: 28px; font-weight: 600; }
+  .label { color: var(--muted); font-size: 13px; }
+  .bar-row { display: grid; grid-template-columns: 170px 1fr 90px; align-items: center; gap: 10px;
+             margin: 8px 0; font-size: 14px; }
+  .bar { height: 14px; background: var(--accent); border-radius: 4px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; }
+  .out { color: var(--out); } .in { color: var(--in); }
+  .pending { font-size: 11px; color: var(--muted); border: 1px solid var(--line);
+             border-radius: 4px; padding: 0 4px; margin-left: 6px; }
+  .accounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .acct { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .msg { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; }
+  .msg.error { background: #fee2e2; color: #991b1b; }
+  .msg.info { background: #e0e7ff; color: #3730a3; }
+  .welcome { text-align: center; padding: 48px 20px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>My Spending Tracker</h1>
+  <span id="envBadge" class="env hidden"></span>
+  <select id="monthPicker" class="hidden"></select>
+  <button id="refreshBtn" class="hidden">Refresh</button>
+  <button id="disconnectBtn" class="hidden">Disconnect</button>
+</header>
+
+<main>
+  <div id="message" class="msg hidden"></div>
+
+  <!-- Shown when the Plaid keys haven't been entered yet -->
+  <div id="keysForm" class="card hidden" style="max-width:520px;margin:24px auto">
+    <h2>Step 1: Enter your Plaid keys</h2>
+    <p class="label">Find these on dashboard.plaid.com under Developers &rarr; Keys. Copy each one and paste it into its box.</p>
+    <p><label>client_id<br><input id="clientIdInput" autocomplete="off" style="width:100%;padding:8px;font:inherit"></label></p>
+    <p><label>Sandbox secret<br><input id="secretInput" autocomplete="off" style="width:100%;padding:8px;font:inherit"></label></p>
+    <button id="saveKeysBtn" class="primary">Save keys</button>
+  </div>
+
+  <!-- Shown before a bank is connected -->
+  <div id="welcome" class="card welcome hidden">
+    <h2>Connect a bank to get started</h2>
+    <p class="label">In Sandbox mode, use username <b>user_good</b> and password <b>pass_good</b>.</p>
+    <button id="connectBtn" class="primary">Connect a bank</button>
+  </div>
+
+  <!-- Shown after a bank is connected -->
+  <div id="dashboard" class="hidden">
+    <div class="card totals">
+      <div><div class="label">Spent this month</div><div id="spent" class="big out"></div></div>
+      <div><div class="label">Money in this month</div><div id="moneyIn" class="big in"></div></div>
+    </div>
+
+    <div class="card">
+      <h2>Spending by category</h2>
+      <div id="categories"></div>
+    </div>
+
+    <div class="card">
+      <h2>Accounts</h2>
+      <div id="accounts" class="accounts"></div>
+    </div>
+
+    <div class="card">
+      <h2>Transactions</h2>
+      <table>
+        <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th class="num">Amount</th></tr></thead>
+        <tbody id="txnBody"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+const money = n => (n ?? 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
+const $ = id => document.getElementById(id);
+
+function show(id, yes = true) { $(id).classList.toggle("hidden", !yes); }
+
+function message(text, kind = "info") {
+  const el = $("message");
+  if (!text) { show("message", false); return; }
+  el.textContent = text;
+  el.className = "msg " + kind;
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json" }, ...options,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Something went wrong");
+  return data;
+}
+
+// ---- Start: ask the server whether a bank is already connected ----
+async function start() {
+  const s = await api("api/status");
+  $("envBadge").textContent = s.environment === "sandbox" ? "Sandbox (test data)" : "Live data";
+  show("envBadge");
+  if (!s.keys_set) {
+    show("keysForm");
+    return;
+  }
+  if (s.connected) {
+    showDashboard();
+    await refresh();
+  } else {
+    show("welcome");
+  }
+}
+
+function showDashboard() {
+  show("welcome", false);
+  show("dashboard"); show("refreshBtn"); show("disconnectBtn"); show("monthPicker");
+}
+
+// ---- Save the keys typed into the form ----
+$("saveKeysBtn").onclick = async () => {
+  try {
+    await api("api/save-keys", { method: "POST", body: JSON.stringify({
+      client_id: $("clientIdInput").value, secret: $("secretInput").value }) });
+    show("keysForm", false);
+    message("Keys saved! Now connect a bank.");
+    show("welcome");
+  } catch (e) { message(e.message, "error"); }
+};
+
+// ---- Connect a bank with Plaid Link ----
+$("connectBtn").onclick = async () => {
+  try {
+    const { link_token } = await api("api/link-token", { method: "POST" });
+    const handler = Plaid.create({
+      token: link_token,
+      onSuccess: async (public_token) => {
+        message("Connected! Downloading your transactions… this can take a moment.");
+        await api("api/exchange-token", { method: "POST", body: JSON.stringify({ public_token }) });
+        showDashboard();
+        await refresh();
+      },
+      onExit: (err) => { if (err) message(err.display_message || err.error_message, "error"); },
+    });
+    handler.open();
+  } catch (e) { message(e.message, "error"); }
+};
+
+// ---- Refresh: pull any new transactions, then redraw ----
+async function refresh() {
+  const btn = $("refreshBtn");
+  btn.disabled = true; btn.textContent = "Refreshing…";
+  try {
+    await api("api/refresh", { method: "POST" });
+    await loadSummary($("monthPicker").value);
+    message("");
+  } catch (e) { message(e.message, "error"); }
+  btn.disabled = false; btn.textContent = "Refresh";
+}
+$("refreshBtn").onclick = refresh;
+
+$("monthPicker").onchange = () => loadSummary($("monthPicker").value);
+
+$("disconnectBtn").onclick = async () => {
+  if (!confirm("Disconnect this bank and delete the saved data?")) return;
+  await api("api/disconnect", { method: "POST" });
+  location.reload();
+};
+
+// ---- Draw the dashboard ----
+async function loadSummary(month) {
+  const d = await api("api/summary" + (month ? "?month=" + month : ""));
+
+  // Month dropdown (keep the current month even if it has no data yet)
+  const months = Array.from(new Set([d.month, ...d.months])).sort().reverse();
+  $("monthPicker").innerHTML = months.map(m => {
+    const label = new Date(m + "-15").toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    return `<option value="${m}" ${m === d.month ? "selected" : ""}>${label}</option>`;
+  }).join("");
+
+  $("spent").textContent = money(d.spent);
+  $("moneyIn").textContent = money(d.money_in);
+
+  const max = Math.max(1, ...d.categories.map(c => c.total));
+  $("categories").innerHTML = d.categories.length
+    ? d.categories.map(c => `
+        <div class="bar-row">
+          <div>${c.category}</div>
+          <div><div class="bar" style="width:${(c.total / max) * 100}%"></div></div>
+          <div class="num">${money(c.total)}</div>
+        </div>`).join("")
+    : `<p class="label">No spending this month yet.</p>`;
+
+  $("accounts").innerHTML = d.accounts.map(a => `
+    <div class="acct">
+      <div><b>${a.name}</b> <span class="label">••${a.mask || ""}</span></div>
+      <div class="label">${a.type || ""}</div>
+      <div class="big" style="font-size:20px">${money(a.current)}</div>
+      ${a.available != null ? `<div class="label">Available: ${money(a.available)}</div>` : ""}
+    </div>`).join("");
+
+  $("txnBody").innerHTML = d.transactions.length
+    ? d.transactions.map(t => `
+        <tr>
+          <td>${t.date}</td>
+          <td>${escapeHtml(t.name)}${t.pending ? '<span class="pending">pending</span>' : ""}</td>
+          <td>${t.category}</td>
+          <td class="label">${escapeHtml(t.account)}</td>
+          <td class="num ${t.amount > 0 ? "out" : "in"}">${t.amount > 0 ? "-" : "+"}${money(Math.abs(t.amount))}</td>
+        </tr>`).join("")
+    : `<tr><td colspan="5" class="label">No transactions this month.</td></tr>`;
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+start().catch(e => message(e.message, "error"));
+</script>
+</body>
+</html>

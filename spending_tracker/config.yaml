@@ -1,0 +1,15 @@
+name: Spending Tracker
+version: "1.0.0"
+slug: spending_tracker
+description: Personal spending tracker using the Plaid API
+url: https://github.com/jonniejett/ha-spending-tracker
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 5050
+panel_icon: mdi:cash-multiple
+panel_title: Spending
