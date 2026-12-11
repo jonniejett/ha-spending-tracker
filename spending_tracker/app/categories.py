@@ -45,11 +45,11 @@ NAME_RULES = [
     (r"sezzle|zip\.co|quadpay|zip pay", "Pay Later (Other)"),
     (r"oportun|upstart|lendingclub|sofi loan|best egg|avant", "Loans"),
     # House
-    (r"mortgage|mtg pmt|mr\.? ?cooper|rocket mortgage|loandepot|newrez|shellpoint|pennymac|"
+    (r"mortgage|mtg pmt|roundpoint|mr\.? ?cooper|rocket mortgage|loandepot|newrez|shellpoint|pennymac|"
      r"freedom mortgage|home loan|lakeview loan|dovenmuehle|cenlar|nationstar|guild mortgage", "Mortgage"),
     (r"orange (&|and) rockland|o&r utilities|con ?ed|consolidated edison|national grid|pseg|"
      r"central hudson|nyseg|jcp&l|eversource|electric|energy", "Electric & Gas"),
-    (r"suez|veolia|water", "Water"),
+    (r"suez|veolia|water|village of nyack", "Water"),
     (r"verizon|fios|optimum|altice|spectrum|xfinity|comcast|t-mobile|at&t|cricket|mint mobile|"
      r"google fi|visible", "Phone & Internet"),
     (r"home depot|lowe'?s|ikea|wayfair|ace hardware|bed bath", "Home Repairs & Furniture"),
@@ -60,9 +60,9 @@ NAME_RULES = [
      r"santander consumer|capital one auto|chase auto|car lease|auto lease|auto loan", "Car Lease / Payment"),
     (r"geico|progressive|state farm|allstate|liberty mutual|nationwide|farmers ins|travelers ins|"
      r"esurance|usaa|plymouth rock|nj ?m insurance|root insurance", "Car Insurance"),
-    (r"shell|exxon|mobil|bp |sunoco|citgo|speedway|gulf oil|valero|wawa fuel|quickchek|costco gas|"
-     r"getty", "Gas (Car)"),
-    (r"e-?z ?pass|ezpass|toll|parkmobile|spothero|parking", "Parking & Tolls"),
+    (r"e-?z ?pass|ezpass|\btolls?\b|parkmobile|spothero|parking|\bprk\b", "Parking & Tolls"),
+    (r"\bshell\b|exxon|\bmobil\b|^bp$|\bbp |sunoco|citgo|speedway|gulf|valero|wawa fuel|quickchek|"
+     r"costco gas|getty|delta gas|\bpmg\b", "Gas (Car)"),
     (r"uber(?! eats)|lyft|taxi", "Uber & Taxis"),
     (r"metro-?north|\bmta\b|coach usa|nj ?transit|\bpath\b|lirr|long island rail|amtrak|omny|"
      r"metrocard|rockland coaches|transport of rockland|tappan zee express|hudson link", "Public Transit"),
@@ -74,8 +74,13 @@ NAME_RULES = [
     (r"apple one|apple\.com/bill|itunes|icloud|google (storage|one)|microsoft|adobe|dropbox|openai|chatgpt|"
      r"anthropic|claude\.ai|github|1password|norton|mcafee", "Apps & Software"),
     (r"amazon prime|prime membership|costco membership|sam'?s club membership|patreon", "Subscriptions (Other)"),
+    (r"surfshark|nordvpn|expressvpn|namecheap|godaddy|squarespace|wix\.com", "Apps & Software"),
+    # Kids
+    (r"kidsunited|kids united|abcmouse|teachers pay teachers|gymboree|kumon", "Kids"),
     # Food
     (r"uber ?eats|doordash|grubhub|seamless|postmates", "Restaurants"),
+    (r"shoprite|stop ?& ?shop|aldi|foodtown|acme markets|trader joe|whole foods|wegmans|key food|"
+     r"c-town|h ?mart|costco whse|bj'?s wholesale", "Groceries"),
     (r"starbucks|dunkin|coffee", "Coffee"),
 ]
 NAME_RULES = [(re.compile(p), c) for p, c in NAME_RULES]
@@ -175,10 +180,26 @@ def auto_category(t):
     if not (t.get("amount", 0) < 0 and primary in ("TRANSFER_IN", "INCOME")):
         for pattern, cat in NAME_RULES:
             if pattern.search(name):
-                return cat
+                return finalize(cat, t)
     if t.get("detailed") in DETAILED:
-        return DETAILED[t["detailed"]]
-    return PRIMARY.get(primary, "Other")
+        cat = DETAILED[t["detailed"]]
+    else:
+        cat = PRIMARY.get(primary, "Other")
+    # A debit-card purchase that Plaid called a "transfer" is really spending
+    if cat == "Transfer" and t.get("amount", 0) > 0 and name.startswith("visa dda pur") \
+            and "deposit" not in name:
+        cat = "Other"
+    return finalize(cat, t)
+
+
+PAY_LATER_AND_LOANS = set(GROUPS["Pay Later & Loans"])
+
+
+def finalize(cat, t):
+    """Last check after rules: money coming in from a loan or pay-later company isn't spending."""
+    if cat in PAY_LATER_AND_LOANS and t.get("amount", 0) < 0:
+        return "Transfer"
+    return cat
 
 
 def group_of(category, custom_groups=None):
