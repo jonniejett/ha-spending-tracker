@@ -14,7 +14,8 @@ GROUPS = {
     "House": ["Mortgage", "Rent", "Electric & Gas", "Water", "Phone & Internet", "Home Insurance",
               "Home Repairs & Furniture", "House (Other)"],
     "Car": ["Car Lease / Payment", "Car Insurance", "Gas (Car)", "Parking & Tolls", "Car Maintenance",
-            "Uber & Taxis", "Public Transit"],
+            "Uber & Taxis"],
+    "Work Commute": ["Public Transit"],
     "Eating Out": ["Restaurants", "Fast Food", "Coffee", "Alcohol"],
     "Groceries": ["Groceries"],
     "Subscriptions": ["Apple One / iCloud", "Streaming", "Music", "Apps & Software", "Subscriptions (Other)"],
@@ -63,6 +64,8 @@ NAME_RULES = [
      r"getty", "Gas (Car)"),
     (r"e-?z ?pass|ezpass|toll|parkmobile|spothero|parking", "Parking & Tolls"),
     (r"uber(?! eats)|lyft|taxi", "Uber & Taxis"),
+    (r"metro-?north|\bmta\b|coach usa|nj ?transit|\bpath\b|lirr|long island rail|amtrak|omny|"
+     r"metrocard|rockland coaches|transport of rockland|tappan zee express|hudson link", "Public Transit"),
     (r"jiffy lube|valvoline|midas|pep boys|firestone|car wash|autozone|advance auto|napa", "Car Maintenance"),
     # Subscriptions
     (r"netflix|hulu|disney ?\+|disney plus|hbo|max\.com|paramount|peacock|apple ?tv|youtube ?tv|"
