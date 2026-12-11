@@ -11,7 +11,7 @@ import re
 
 # The groups, in the order they're shown, with the categories inside each one
 GROUPS = {
-    "House": ["Mortgage", "Rent", "Electric & Gas", "Water", "Phone & Internet", "Home Insurance",
+    "House": ["Mortgage", "Rent", "Electric & Gas", "Water", "Phone", "Internet & Cable", "Home Insurance",
               "Home Repairs & Furniture", "House (Other)"],
     "Car": ["Car Lease / Payment", "Car Insurance", "Gas (Car)", "Parking & Tolls", "Car Maintenance",
             "Uber & Taxis"],
@@ -28,7 +28,8 @@ GROUPS = {
     "Zelle & Venmo": ["Zelle & Venmo"],
     "Health & Personal": ["Pharmacy", "Doctors & Medical", "Gym", "Hair & Beauty", "Laundry"],
     "Kids & Family": ["Childcare", "Education", "Kids"],
-    "Other": ["Insurance (Other)", "Entertainment", "Services", "Bank Fees", "Donations", "Taxes",
+    "Entertainment": ["Outings & Events", "Video Games", "Lottery & Gambling", "Entertainment"],
+    "Other": ["Insurance (Other)", "Services", "Bank Fees", "Donations", "Taxes",
               "Government", "Other"],
 }
 SPECIAL = ["Income", "Transfer"]   # not counted as spending
@@ -55,8 +56,8 @@ NAME_RULES = [
     (r"orange (&|and) rockland|o&r utilities|con ?ed|consolidated edison|national grid|pseg|"
      r"central hudson|nyseg|jcp&l|eversource|electric|energy", "Electric & Gas"),
     (r"suez|veolia|water|village of nyack", "Water"),
-    (r"verizon|fios|optimum|altice|spectrum|xfinity|comcast|t-mobile|at&t|cricket|mint mobile|"
-     r"google fi|visible", "Phone & Internet"),
+    (r"fios|optimum|altice|spectrum|xfinity|comcast|cablevision|starlink", "Internet & Cable"),
+    (r"verizon|t-mobile|at&t|cricket|mint mobile|google fi|visible|boost mobile|metro by t", "Phone"),
     (r"home depot|lowe'?s|ikea|wayfair|ace hardware|bed bath", "Home Repairs & Furniture"),
     # Car
     (r"toyota (financial|motor credit)|honda financial|american honda|nissan (motor|infiniti) |"
@@ -82,6 +83,11 @@ NAME_RULES = [
     (r"surfshark|nordvpn|expressvpn|namecheap|godaddy|squarespace|wix\.com", "Apps & Software"),
     # Kids
     (r"kidsunited|kids united|abcmouse|teachers pay teachers|gymboree|kumon", "Kids"),
+    # Entertainment
+    (r"jackpocket|lottery|lotto|draftkings|fanduel|casino", "Lottery & Gambling"),
+    (r"playstation|xbox|nintendo|steam games|steampowered|roblox|epic games", "Video Games"),
+    (r"zoo\b|museum|dave ?& ?buster|cherry crest|amc |regal|cinema|bowling|six flags|legoland|"
+     r"aquarium|trampoline|sky ?zone|mini golf|ticketmaster|stubhub|live nation", "Outings & Events"),
     # Food
     (r"uber ?eats|doordash|grubhub|seamless|postmates", "Restaurants"),
     (r"shoprite|stop ?& ?shop|aldi|foodtown|acme markets|trader joe|whole foods|wegmans|key food|"
@@ -105,8 +111,12 @@ DETAILED = {
     "RENT_AND_UTILITIES_WATER": "Water",
     "RENT_AND_UTILITIES_SEWAGE_AND_WASTE_MANAGEMENT": "House (Other)",
     "RENT_AND_UTILITIES_OTHER_UTILITIES": "House (Other)",
-    "RENT_AND_UTILITIES_INTERNET_AND_CABLE": "Phone & Internet",
-    "RENT_AND_UTILITIES_TELEPHONE": "Phone & Internet",
+    "RENT_AND_UTILITIES_INTERNET_AND_CABLE": "Internet & Cable",
+    "RENT_AND_UTILITIES_TELEPHONE": "Phone",
+    "ENTERTAINMENT_SPORTING_EVENTS_AMUSEMENT_PARKS_AND_MUSEUMS": "Outings & Events",
+    "ENTERTAINMENT_VIDEO_GAMES": "Video Games",
+    "ENTERTAINMENT_CASINOS_AND_GAMBLING": "Lottery & Gambling",
+    "ENTERTAINMENT_OTHER_ENTERTAINMENT": "Entertainment",
     "HOME_IMPROVEMENT_FURNITURE": "Home Repairs & Furniture",
     "HOME_IMPROVEMENT_HARDWARE": "Home Repairs & Furniture",
     "HOME_IMPROVEMENT_REPAIR_AND_MAINTENANCE": "Home Repairs & Furniture",
@@ -182,6 +192,9 @@ def auto_category(t):
     # Oportun is savings: money moving in/out isn't spending. Only the small monthly fee is.
     if "oportun" in name:
         return "Oportun Membership" if 0 < amount <= 1.50 else "Transfer"
+    # Verizon can be phone or Fios internet: follow Plaid if it says internet/cable
+    if "verizon" in name and t.get("detailed") == "RENT_AND_UTILITIES_INTERNET_AND_CABLE":
+        return "Internet & Cable"
     # Walmart's pay-later payments come through as loan payments
     if "walmart" in name and primary_ == "LOAN_PAYMENTS" and amount > 0:
         return "Walmart Pay Later"
