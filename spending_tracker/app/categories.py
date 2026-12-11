@@ -17,14 +17,15 @@ GROUPS = {
             "Uber & Taxis", "Public Transit"],
     "Eating Out": ["Restaurants", "Fast Food", "Coffee", "Alcohol"],
     "Groceries": ["Groceries"],
-    "Subscriptions": ["Streaming", "Music", "Apps & Software", "Subscriptions (Other)"],
+    "Subscriptions": ["Apple One / iCloud", "Streaming", "Music", "Apps & Software", "Subscriptions (Other)"],
     "Shopping": ["Online Shopping", "Big Box Stores", "Clothing", "Electronics", "Gifts", "Pets",
                  "Convenience Stores", "Shopping (Other)"],
     "Travel": ["Flights", "Hotels", "Rental Cars", "Travel (Other)"],
+    "Pay Later & Loans": ["Klarna", "Affirm", "Afterpay", "PayPal Pay in 4", "Pay Later (Other)", "Loans"],
     "Health & Personal": ["Pharmacy", "Doctors & Medical", "Gym", "Hair & Beauty", "Laundry"],
     "Kids & Family": ["Childcare", "Education", "Kids"],
     "Other": ["Insurance (Other)", "Entertainment", "Services", "Bank Fees", "Donations", "Taxes",
-              "Loans", "Government", "Other"],
+              "Government", "Other"],
 }
 SPECIAL = ["Income", "Transfer"]   # not counted as spending
 
@@ -35,6 +36,13 @@ GROUP_OF = {cat: g for g, cats in GROUPS.items() for cat in cats}
 #    These win over Plaid's guess, because Plaid often files bills as "transfers".
 # ---------------------------------------------------------------------------
 NAME_RULES = [
+    # Pay later and loans
+    (r"klarna", "Klarna"),
+    (r"affirm", "Affirm"),
+    (r"afterpay", "Afterpay"),
+    (r"paypal pay in 4|pay in 4|paypal credit", "PayPal Pay in 4"),
+    (r"sezzle|zip\.co|quadpay|zip pay", "Pay Later (Other)"),
+    (r"oportun|upstart|lendingclub|sofi loan|best egg|avant", "Loans"),
     # House
     (r"mortgage|mtg pmt|mr\.? ?cooper|rocket mortgage|loandepot|newrez|shellpoint|pennymac|"
      r"freedom mortgage|home loan|lakeview loan|dovenmuehle|cenlar|nationstar|guild mortgage", "Mortgage"),
@@ -60,7 +68,7 @@ NAME_RULES = [
     (r"netflix|hulu|disney ?\+|disney plus|hbo|max\.com|paramount|peacock|apple ?tv|youtube ?tv|"
      r"youtube premium|sling|fubo|espn\+|prime video", "Streaming"),
     (r"spotify|apple music|pandora|sirius|audible|tidal", "Music"),
-    (r"apple\.com/bill|itunes|icloud|google (storage|one)|microsoft|adobe|dropbox|openai|chatgpt|"
+    (r"apple one|apple\.com/bill|itunes|icloud|google (storage|one)|microsoft|adobe|dropbox|openai|chatgpt|"
      r"anthropic|claude\.ai|github|1password|norton|mcafee", "Apps & Software"),
     (r"amazon prime|prime membership|costco membership|sam'?s club membership|patreon", "Subscriptions (Other)"),
     # Food
@@ -150,9 +158,15 @@ PRIMARY = {
 }
 
 
+APPLE_PLAIN = re.compile(r"^apple( services| one| inc\.?)?$")
+
+
 def auto_category(t):
     """Pick a category for a purchase without any of your own choices."""
     name = (t.get("name") or "").lower()
+    # Apple's charges just say "Apple". The one that repeats every month is Apple One / iCloud.
+    if t.get("recurring") and t.get("amount", 0) > 0 and APPLE_PLAIN.match(name.strip()):
+        return "Apple One / iCloud"
     primary = t.get("primary") or ""
     # Money coming in to a credit card is a payment/refund, not a bill: don't match store rules on it
     if not (t.get("amount", 0) < 0 and primary in ("TRANSFER_IN", "INCOME")):

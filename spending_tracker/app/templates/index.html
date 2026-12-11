@@ -87,6 +87,9 @@
              font-size: 13px; cursor: pointer; }
   .cat-btn:hover { border-color: var(--accent); color: var(--accent); }
   .rule-dot { color: var(--accent); font-size: 11px; margin-left: 4px; }
+  .tag { font-size: 11px; color: #7c3aed; border: 1px solid #ddd6fe; background: #f5f3ff;
+         border-radius: 4px; padding: 0 5px; margin-left: 6px; }
+  .grp-label { background: #f8fafc; font-weight: 600; font-size: 13px; color: var(--muted); }
   .filter-note { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
   @media (max-width: 640px) { .hide-sm { display: none; } }
 
@@ -160,6 +163,15 @@
       <h2>Where the money went</h2>
       <p class="label" style="margin-top:-6px">Click a group to open it. Click a category to see its purchases.</p>
       <div id="groups"></div>
+    </div>
+
+    <div class="card">
+      <h2>Monthly bills</h2>
+      <p class="label" style="margin-top:-6px">Charges that came out in at least 2 different months, at about the same amount. Usual total each month: <b id="billsTotal"></b></p>
+      <table>
+        <thead><tr><th>What</th><th class="hide-sm">Category</th><th>Last charged</th><th class="num">Usual amount</th></tr></thead>
+        <tbody id="billsBody"></tbody>
+      </table>
     </div>
 
     <div class="card">
@@ -410,6 +422,20 @@ async function loadSummary() {
   });
   document.querySelectorAll(".sub").forEach(s => s.onclick = () => setFilter(s.dataset.cat));
 
+  // monthly bills, grouped
+  $("billsTotal").textContent = money(d.bills_total);
+  let lastGroup = null;
+  $("billsBody").innerHTML = d.bills.length ? d.bills.map(b => {
+    const head = b.group !== lastGroup ? `<tr><td colspan="4" class="grp-label">${escapeHtml(b.group)}</td></tr>` : "";
+    lastGroup = b.group;
+    const when = new Date(b.last_date + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    return head + `<tr>
+      <td>${escapeHtml(b.name)}${b.this_month === false ? '<span class="pending">not yet this month</span>' : ""}</td>
+      <td class="label hide-sm">${escapeHtml(b.category)}</td>
+      <td>${when}</td>
+      <td class="num">${money(b.amount)}</td></tr>`;
+  }).join("") : `<tr><td colspan="4" class="label">Nothing repeating found yet. This fills in as more months come in.</td></tr>`;
+
   if (categoryFilter && !d.transactions.some(x => x.category === categoryFilter)) categoryFilter = null;
   drawTransactions();
 }
@@ -432,7 +458,7 @@ function drawTransactions() {
   $("txnBody").innerHTML = list.length ? list.map(t => `
     <tr>
       <td>${t.date.slice(5)}</td>
-      <td>${escapeHtml(t.name)}${t.pending ? '<span class="pending">pending</span>' : ""}</td>
+      <td>${escapeHtml(t.name)}${t.recurring ? '<span class="tag">monthly</span>' : ""}${t.pending ? '<span class="pending">pending</span>' : ""}</td>
       <td><button class="cat-btn" data-id="${t.id}" title="Click to change">${escapeHtml(t.category)}</button>${t.has_rule ? '<span class="rule-dot" title="Always sorted this way">●</span>' : ""}</td>
       <td class="label hide-sm">${d.people.length ? `<span class="dot" style="background:${colorOf[t.person] || "#999"}"></span> ${escapeHtml(t.person)}` : escapeHtml(t.account)}</td>
       <td class="num ${t.amount > 0 ? "out" : "in"}">${t.amount > 0 ? "-" : "+"}${money(Math.abs(t.amount))}</td>

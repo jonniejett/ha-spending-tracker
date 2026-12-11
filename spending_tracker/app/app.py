@@ -137,6 +137,51 @@ def effective_category(txn_id, t, rules):
         return rules["merchants"][m]
     return auto_category(t)
 
+def find_recurring(transactions):
+    """Charges from the same store, about the same amount, in at least 2 different months."""
+    from statistics import median
+    skip_words = ("xfer", "transfer to", "payment received", "thank you", "deposit", "zelle", "venmo")
+    by_store = defaultdict(list)
+    for txn_id, t in transactions.items():
+        name = merchant_key(t.get("name"))
+        if t["amount"] <= 0 or not name or any(w in name for w in skip_words):
+            continue
+        by_store[name].append((txn_id, t))
+
+    txn_ids, bills = set(), []
+    this_month = date.today().strftime("%Y-%m")
+    for name, items in by_store.items():
+        # a store can have more than one plan (e.g. two Klarna orders), so group by similar amounts
+        items.sort(key=lambda x: x[1]["amount"])
+        clusters = []
+        for txn_id, t in items:
+            for c in clusters:
+                if abs(t["amount"] - c["mid"]) <= max(1.0, 0.1 * c["mid"]):
+                    c["items"].append((txn_id, t))
+                    c["mid"] = median(x[1]["amount"] for x in c["items"])
+                    break
+            else:
+                clusters.append({"mid": t["amount"], "items": [(txn_id, t)]})
+        for c in clusters:
+            months = {t["date"][:7] for _, t in c["items"]}
+            if len(months) < 2:
+                continue
+            c["items"].sort(key=lambda x: x[1]["date"])
+            last_id, last = c["items"][-1]
+            txn_ids.update(i for i, _ in c["items"])
+            bills.append({
+                "name": last.get("name"),
+                "amount": round(c["mid"], 2),
+                "months": len(months),
+                "last_date": last["date"],
+                "last_id": last_id,
+                "this_month": this_month in months,
+                # loan and pay-later payments often show as transfers but are real monthly bills
+                "keep_if_transfer": False,
+            })
+    return {"txn_ids": txn_ids, "bills": bills}
+
+
 # ---------------------------------------------------------------------------
 # Step 3: The web page
 # ---------------------------------------------------------------------------
@@ -364,11 +409,15 @@ def summary():
     def person_of(account_id):
         return rules["account_labels"].get(account_id) or account_names.get(account_id, "Unknown")
 
+    # Find charges that come out every month (same store, about the same amount, 2+ months)
+    recurring = find_recurring(data["transactions"])
+
     # Sort every purchase into a category and group
     all_txns = []
     for txn_id, t in data["transactions"].items():
         t = dict(t)
         t["id"] = txn_id
+        t["recurring"] = txn_id in recurring["txn_ids"]
         if txn_id in rules["transactions"]:
             t["category"] = rules["transactions"][txn_id]
         elif merchant_key(t.get("name")) in rules["merchants"]:
@@ -464,6 +513,26 @@ def summary():
             choices[g].append(cat)
     choices["Not spending"] = list(SPECIAL)
 
+    # Monthly bills list
+    by_id = {t["id"]: t for t in all_txns}
+    bills = []
+    for b in recurring["bills"]:
+        last = by_id.get(b["last_id"])
+        if not last or last["is_income"]:
+            continue
+        if last["is_transfer"] and not b["keep_if_transfer"]:
+            continue
+        bills.append({
+            "name": b["name"],
+            "amount": b["amount"],
+            "months": b["months"],
+            "last_date": b["last_date"],
+            "category": last["category"],
+            "group": last["group"],
+            "this_month": b["this_month"] if month == date.today().strftime("%Y-%m") else None,
+        })
+    bills.sort(key=lambda b: (b["group"], -b["amount"]))
+
     labeled = bool(rules["account_labels"])
     people = sorted({person_of(a) for a in account_names}) if labeled else []
 
@@ -482,6 +551,8 @@ def summary():
         "per_person": {p: round(v, 2) for p, v in per_person.items()} if labeled else {},
         "people": people,
         "person_filter": person_filter,
+        "bills": bills,
+        "bills_total": round(sum(b["amount"] for b in bills), 2),
     })
 
 
