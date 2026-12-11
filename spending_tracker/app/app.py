@@ -107,11 +107,91 @@ RULES_FILE = os.path.join(DATA_DIR, "rules.json")
 NOT_SPENDING = {"Transfer Out", "Transfer In", "Loan Payments"}
 
 # Plaid's main categories, always offered in the list
-STANDARD_CATEGORIES = [
-    "Bank Fees", "Entertainment", "Food And Drink", "General Merchandise", "General Services",
-    "Government And Non Profit", "Home Improvement", "Income", "Loan Payments", "Medical",
-    "Personal Care", "Rent And Utilities", "Transfer In", "Transfer Out", "Transportation", "Travel",
-]
+def standard_categories():
+    return sorted(set(FRIENDLY.values()) | set(FRIENDLY_PRIMARY.values()) | {"Income", "Transfer"})
+
+
+# Plaid's detailed categories, turned into everyday names
+FRIENDLY = {
+    "FOOD_AND_DRINK_GROCERIES": "Groceries",
+    "FOOD_AND_DRINK_RESTAURANT": "Restaurants",
+    "FOOD_AND_DRINK_FAST_FOOD": "Fast Food",
+    "FOOD_AND_DRINK_COFFEE": "Coffee",
+    "FOOD_AND_DRINK_BEER_WINE_AND_LIQUOR": "Alcohol",
+    "FOOD_AND_DRINK_VENDING_MACHINES": "Food (Other)",
+    "FOOD_AND_DRINK_OTHER_FOOD_AND_DRINK": "Food (Other)",
+    "GENERAL_MERCHANDISE_ONLINE_MARKETPLACES": "Online Shopping",
+    "GENERAL_MERCHANDISE_CLOTHING_AND_ACCESSORIES": "Clothing",
+    "GENERAL_MERCHANDISE_SUPERSTORES": "Big Box Stores",
+    "GENERAL_MERCHANDISE_DEPARTMENT_STORES": "Big Box Stores",
+    "GENERAL_MERCHANDISE_DISCOUNT_STORES": "Big Box Stores",
+    "GENERAL_MERCHANDISE_CONVENIENCE_STORES": "Convenience Stores",
+    "GENERAL_MERCHANDISE_ELECTRONICS": "Electronics",
+    "GENERAL_MERCHANDISE_PET_SUPPLIES": "Pets",
+    "GENERAL_MERCHANDISE_GIFTS_AND_NOVELTIES": "Gifts",
+    "GENERAL_MERCHANDISE_SPORTING_GOODS": "Sporting Goods",
+    "GENERAL_MERCHANDISE_BOOKSTORES_AND_NEWSSTANDS": "Books",
+    "GENERAL_MERCHANDISE_OFFICE_SUPPLIES": "Office Supplies",
+    "GENERAL_MERCHANDISE_TOBACCO_AND_VAPE": "Tobacco",
+    "GENERAL_MERCHANDISE_OTHER_GENERAL_MERCHANDISE": "Shopping (Other)",
+    "RENT_AND_UTILITIES_RENT": "Rent",
+    "RENT_AND_UTILITIES_GAS_AND_ELECTRICITY": "Utilities",
+    "RENT_AND_UTILITIES_WATER": "Utilities",
+    "RENT_AND_UTILITIES_SEWAGE_AND_WASTE_MANAGEMENT": "Utilities",
+    "RENT_AND_UTILITIES_OTHER_UTILITIES": "Utilities",
+    "RENT_AND_UTILITIES_INTERNET_AND_CABLE": "Internet & Cable",
+    "RENT_AND_UTILITIES_TELEPHONE": "Phone",
+    "TRANSPORTATION_GAS": "Gas (Car)",
+    "TRANSPORTATION_PARKING": "Parking & Tolls",
+    "TRANSPORTATION_TOLLS": "Parking & Tolls",
+    "TRANSPORTATION_TAXIS_AND_RIDE_SHARES": "Uber & Taxis",
+    "TRANSPORTATION_PUBLIC_TRANSIT": "Public Transit",
+    "TRANSPORTATION_BIKES_AND_SCOOTERS": "Transportation (Other)",
+    "TRANSPORTATION_OTHER_TRANSPORTATION": "Transportation (Other)",
+    "ENTERTAINMENT_TV_AND_MOVIES": "Streaming & Movies",
+    "ENTERTAINMENT_MUSIC_AND_AUDIO": "Music",
+    "ENTERTAINMENT_VIDEO_GAMES": "Video Games",
+    "ENTERTAINMENT_SPORTING_EVENTS_AMUSEMENT_PARKS_AND_MUSEUMS": "Outings & Events",
+    "ENTERTAINMENT_CASINOS_AND_GAMBLING": "Gambling",
+    "ENTERTAINMENT_OTHER_ENTERTAINMENT": "Entertainment",
+    "MEDICAL_PHARMACIES_AND_SUPPLEMENTS": "Pharmacy",
+    "MEDICAL_VETERINARY_SERVICES": "Vet",
+    "PERSONAL_CARE_GYMS_AND_FITNESS_CENTERS": "Gym",
+    "PERSONAL_CARE_HAIR_AND_BEAUTY": "Hair & Beauty",
+    "PERSONAL_CARE_LAUNDRY_AND_DRY_CLEANING": "Laundry",
+    "GENERAL_SERVICES_INSURANCE": "Insurance",
+    "GENERAL_SERVICES_CHILDCARE": "Childcare",
+    "GENERAL_SERVICES_EDUCATION": "Education",
+    "GENERAL_SERVICES_AUTOMOTIVE": "Car Maintenance",
+    "GENERAL_SERVICES_POSTAGE_AND_SHIPPING": "Shipping",
+    "GOVERNMENT_AND_NON_PROFIT_DONATIONS": "Donations",
+    "GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT": "Taxes",
+}
+# Broad groups used when the detailed one isn't in the list above
+FRIENDLY_PRIMARY = {
+    "MEDICAL": "Medical",
+    "HOME_IMPROVEMENT": "Home",
+    "TRAVEL": "Travel",
+    "PERSONAL_CARE": "Personal Care",
+    "GENERAL_SERVICES": "Services",
+    "BANK_FEES": "Bank Fees",
+    "ENTERTAINMENT": "Entertainment",
+    "FOOD_AND_DRINK": "Food (Other)",
+    "GENERAL_MERCHANDISE": "Shopping (Other)",
+    "TRANSPORTATION": "Transportation (Other)",
+    "RENT_AND_UTILITIES": "Utilities",
+    "GOVERNMENT_AND_NON_PROFIT": "Government",
+}
+# Moving money between your own accounts or paying off cards isn't spending
+NOT_SPENDING_PRIMARY = {"TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS"}
+
+
+def auto_category(t):
+    if t.get("detailed") in FRIENDLY:
+        return FRIENDLY[t["detailed"]]
+    if t.get("primary") in FRIENDLY_PRIMARY:
+        return FRIENDLY_PRIMARY[t["primary"]]
+    return t.get("category") or "Other"
 
 
 def load_rules():
@@ -123,6 +203,7 @@ def load_rules():
     r.setdefault("merchants", {})
     r.setdefault("transactions", {})
     r.setdefault("custom", [])
+    r.setdefault("account_labels", {})
     return r
 
 
@@ -141,7 +222,7 @@ def effective_category(txn_id, t, rules):
     m = merchant_key(t.get("name"))
     if m in rules["merchants"]:
         return rules["merchants"][m]
-    return t["category"]
+    return auto_category(t)
 
 # ---------------------------------------------------------------------------
 # Step 3: The web page
@@ -267,8 +348,12 @@ def status():
 #   The "cursor" is a bookmark that remembers where we left off.
 # ---------------------------------------------------------------------------
 def sync_transactions(data):
-    cursor = data.get("cursor")
     txns = data.get("transactions", {})
+    # Older saved data didn't keep Plaid's detailed category; download everything again once.
+    if any("detailed" not in t for t in txns.values()):
+        txns = {}
+        data["cursor"] = None
+    cursor = data.get("cursor")
     has_more = True
     attempts = 0
 
@@ -293,6 +378,8 @@ def sync_transactions(data):
                 "name": t.get("merchant_name") or t.get("name"),
                 "amount": t["amount"],  # positive = money out, negative = money in
                 "category": pretty_category(pfc.get("primary")),
+                "primary": pfc.get("primary") or "",
+                "detailed": pfc.get("detailed") or "",
                 "pending": t.get("pending", False),
                 "account_id": t["account_id"],
             }
@@ -340,8 +427,9 @@ def summary():
     account_names = {}
     for a in accounts_result["accounts"]:
         name = a.get("official_name") or a.get("name")
-        account_names[a["account_id"]] = name
+        account_names[a["account_id"]] = f"{name} ••{a.get('mask') or ''}"
         accounts.append({
+            "id": a["account_id"],
             "name": name,
             "mask": a.get("mask"),
             "type": a.get("subtype") or a.get("type"),
@@ -349,47 +437,91 @@ def summary():
             "available": a["balances"].get("available"),
         })
 
-    # Transactions for the chosen month, with your own categories applied
     rules = load_rules()
+
+    # Whose card is it? You can name each account (e.g. "Jonnie", "Leonora").
+    def person_of(account_id):
+        return rules["account_labels"].get(account_id) or account_names.get(account_id, "Unknown")
+
+    # Apply automatic categories plus your own choices
     all_txns = []
     for txn_id, t in data["transactions"].items():
         t = dict(t)
         t["id"] = txn_id
-        t["plaid_category"] = t["category"]
         t["category"] = effective_category(txn_id, t, rules)
-        all_txns.append(t)
-    months = sorted({t["date"][:7] for t in all_txns}, reverse=True)
-    month_txns = [t for t in all_txns if t["date"].startswith(month)]
-    month_txns.sort(key=lambda t: t["date"], reverse=True)
-
-    by_category = defaultdict(float)
-    spent = 0.0
-    money_in = 0.0
-    for t in month_txns:
-        if t["amount"] > 0:
-            # Skip moving money between your own accounts and paying off cards,
-            # so they don't count as "spending" twice.
-            if t["category"] in NOT_SPENDING:
-                continue
-            by_category[t["category"]] += t["amount"]
-            spent += t["amount"]
+        user_chose = txn_id in rules["transactions"] or merchant_key(t.get("name")) in rules["merchants"]
+        if user_chose:
+            t["is_transfer"] = t["category"] in ("Transfer", "Transfer In", "Transfer Out", "Loan Payments")
         else:
-            money_in += -t["amount"]
+            t["is_transfer"] = t.get("primary") in NOT_SPENDING_PRIMARY
+            if t["is_transfer"]:
+                t["category"] = "Transfer"
+        t["is_income"] = (t.get("primary") == "INCOME" and not user_chose) or t["category"] == "Income"
+        if t["is_income"]:
+            t["category"] = "Income"
+        t["person"] = person_of(t["account_id"])
+        all_txns.append(t)
 
-    categories = sorted(
-        [{"category": c, "total": round(v, 2)} for c, v in by_category.items()],
-        key=lambda x: x["total"],
-        reverse=True,
-    )
+    months = sorted({t["date"][:7] for t in all_txns} | {month}, reverse=True)
+    y, mo = map(int, month.split("-"))
+    prev_month = f"{y - 1}-12" if mo == 1 else f"{y}-{mo - 1:02d}"
 
+    person_filter = request.args.get("person") or ""
+
+    def totals_for(month_str):
+        spent, money_in = 0.0, 0.0
+        by_cat = defaultdict(lambda: defaultdict(float))
+        for t in all_txns:
+            if not t["date"].startswith(month_str) or t["is_transfer"]:
+                continue
+            if person_filter and t["person"] != person_filter:
+                continue
+            if t["is_income"]:
+                money_in += -t["amount"]
+                continue
+            # Purchases add to spending; refunds (negative) take it back off
+            by_cat[t["category"]][t["person"]] += t["amount"]
+            spent += t["amount"]
+        return spent, money_in, by_cat
+
+    spent, money_in, by_cat = totals_for(month)
+    prev_spent, _, prev_by_cat = totals_for(prev_month)
+
+    categories = []
+    for cat, per in by_cat.items():
+        total = sum(per.values())
+        if total <= 0.005:
+            continue
+        categories.append({
+            "category": cat,
+            "total": round(total, 2),
+            "by_person": {p: round(v, 2) for p, v in per.items() if abs(v) > 0.005},
+            "share": round(100 * total / spent, 1) if spent > 0 else 0,
+            "last_month": round(sum(prev_by_cat.get(cat, {}).values()), 2),
+        })
+    categories.sort(key=lambda c: c["total"], reverse=True)
+
+    # Spending per person this month (for the top of the page)
+    per_person = defaultdict(float)
+    for per in by_cat.values():
+        for p, v in per.items():
+            per_person[p] += v
+
+    month_txns = [t for t in all_txns if t["date"].startswith(month)
+                  and (not person_filter or t["person"] == person_filter)]
+    month_txns.sort(key=lambda t: t["date"], reverse=True)
     for t in month_txns:
         t["account"] = account_names.get(t["account_id"], "")
         t["has_rule"] = merchant_key(t.get("name")) in rules["merchants"]
 
-    # Every category name you can pick from
     all_category_names = sorted(
-        {t["category"] for t in all_txns} | set(STANDARD_CATEGORIES) | set(rules["custom"]) | set(rules["merchants"].values())
+        {t["category"] for t in all_txns} | set(standard_categories()) | set(rules["custom"])
+        | set(rules["merchants"].values())
     )
+    people = sorted({person_of(a) for a in account_names})
+
+    for a in accounts:
+        a["person"] = rules["account_labels"].get(a["id"], "")
 
     return jsonify({
         "month": month,
@@ -400,6 +532,11 @@ def summary():
         "transactions": month_txns,
         "accounts": accounts,
         "all_categories": all_category_names,
+        "prev_month": prev_month,
+        "prev_spent": round(prev_spent, 2),
+        "per_person": {p: round(v, 2) for p, v in per_person.items()},
+        "people": people,
+        "person_filter": person_filter,
     })
 
 
@@ -430,6 +567,23 @@ def set_category():
                 rules["transactions"].pop(other_id, None)
     else:
         rules["transactions"][txn_id] = category
+    save_rules(rules)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/label-account", methods=["POST"])
+def label_account():
+    """Say whose card/account this is, e.g. "Leonora"."""
+    body = request.json or {}
+    account_id = body.get("account_id")
+    label = " ".join((body.get("label") or "").split())[:30]
+    if not account_id:
+        return jsonify({"error": "Missing account."}), 400
+    rules = load_rules()
+    if label:
+        rules["account_labels"][account_id] = label
+    else:
+        rules["account_labels"].pop(account_id, None)
     save_rules(rules)
     return jsonify({"ok": True})
 

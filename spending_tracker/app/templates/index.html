@@ -15,50 +15,74 @@
   body { margin: 0; font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
          background: var(--bg); color: var(--text); }
   header { background: var(--card); border-bottom: 1px solid var(--line);
-           padding: 16px 24px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+           padding: 14px 20px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   header h1 { font-size: 20px; margin: 0; flex: 1; }
   .env { font-size: 12px; padding: 3px 8px; border-radius: 99px; background: #fef3c7; color: #92400e; }
-  main { max-width: 1000px; margin: 24px auto; padding: 0 16px; }
+  .env.live { background: #dcfce7; color: #166534; }
+  main { max-width: 1000px; margin: 20px auto; padding: 0 14px; }
   button, select { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
-                   background: var(--card); cursor: pointer; }
+                   background: var(--card); cursor: pointer; color: var(--text); }
   button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   button:disabled { opacity: .6; cursor: wait; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-          padding: 20px; margin-bottom: 20px; }
-  .card h2 { font-size: 16px; margin: 0 0 14px; }
-  .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; }
+          padding: 20px; margin-bottom: 18px; }
+  .card h2 { font-size: 16px; margin: 0 0 12px; }
+  .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; }
   .big { font-size: 28px; font-weight: 600; }
   .label { color: var(--muted); font-size: 13px; }
-  .bar-row { display: grid; grid-template-columns: 170px 1fr 90px; align-items: center; gap: 10px;
-             margin: 8px 0; font-size: 14px; }
-  .bar { height: 14px; background: var(--accent); border-radius: 4px; }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
-  th { color: var(--muted); font-weight: 500; }
   .out { color: var(--out); } .in { color: var(--in); }
-  .pending { font-size: 11px; color: var(--muted); border: 1px solid var(--line);
-             border-radius: 4px; padding: 0 4px; margin-left: 6px; }
+  .hidden { display: none !important; }
+
+  /* who-spent chips */
+  .people { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; align-items: center; }
+  .chip { border-radius: 99px; padding: 6px 14px; border: 1px solid var(--line); background: var(--card);
+          cursor: pointer; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+  .chip.active { border-color: var(--text); font-weight: 600; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+  .person-split { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; font-size: 14px; }
+
+  /* category rows */
+  .cat-row { display: grid; grid-template-columns: 1fr 110px; gap: 4px 12px; padding: 10px 8px;
+             border-radius: 8px; cursor: pointer; border-bottom: 1px solid var(--line); }
+  .cat-row:last-child { border-bottom: 0; }
+  .cat-row:hover, .cat-row.active { background: #eef2ff; }
+  .cat-name { font-weight: 600; }
+  .cat-meta { font-size: 12px; color: var(--muted); }
+  .stack { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: #f1f5f9;
+           grid-column: 1 / -1; }
+  .stack span { height: 100%; }
+  .change.up { color: var(--out); } .change.down { color: var(--in); }
+
+  /* accounts */
   .accounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
   .acct { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .acct button { padding: 4px 10px; font-size: 13px; margin-top: 8px; }
+
+  /* transactions */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 500; }
+  .pending { font-size: 11px; color: var(--muted); border: 1px solid var(--line);
+             border-radius: 4px; padding: 0 4px; margin-left: 6px; }
+  .cat-btn { border: 1px dashed #c7cbd3; background: none; padding: 2px 9px; border-radius: 99px;
+             font-size: 13px; cursor: pointer; }
+  .cat-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .rule-dot { color: var(--accent); font-size: 11px; margin-left: 4px; }
+  .filter-note { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  @media (max-width: 640px) { .hide-sm { display: none; } }
+
+  /* messages + pop-ups */
   .msg { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; }
   .msg.error { background: #fee2e2; color: #991b1b; }
   .msg.info { background: #e0e7ff; color: #3730a3; }
   .welcome { text-align: center; padding: 48px 20px; }
-  .hidden { display: none; }
-  .cat-btn { border: 1px dashed var(--line); background: none; padding: 2px 8px; border-radius: 99px;
-             font-size: 13px; cursor: pointer; }
-  .cat-btn:hover { border-color: var(--accent); color: var(--accent); }
-  .rule-dot { color: var(--accent); font-size: 11px; margin-left: 4px; }
-  .bar-row { cursor: pointer; border-radius: 6px; padding: 2px 4px; }
-  .bar-row:hover, .bar-row.active { background: #eef2ff; }
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex;
              align-items: center; justify-content: center; z-index: 10; }
   .modal { background: var(--card); border-radius: 12px; padding: 20px; width: min(420px, 92vw); }
   .modal h2 { font-size: 16px; margin: 0 0 6px; }
   .modal select, .modal input[type=text] { width: 100%; padding: 8px; font: inherit; margin: 6px 0 10px; }
   .modal .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
-  .filter-note { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
 </style>
 </head>
 <body>
@@ -76,8 +100,8 @@
 
   <!-- Shown when the Plaid keys haven't been entered yet -->
   <div id="keysForm" class="card hidden" style="max-width:520px;margin:24px auto">
-    <h2>Step 1: Enter your Plaid keys</h2>
-    <p class="label">Find these on dashboard.plaid.com under Developers &rarr; Keys. Copy each one and paste it into its box.</p>
+    <h2>Enter your Plaid keys</h2>
+    <p class="label">Find these on dashboard.plaid.com under Build &rarr; Keys. Copy each one and paste it into its box.</p>
     <p><label>Which bank data?<br>
       <select id="envInput" style="width:100%;padding:8px;font:inherit">
         <option value="sandbox">Test bank (fake data) - use the Sandbox secret</option>
@@ -86,40 +110,53 @@
     <p><label>client_id<br><input id="clientIdInput" autocomplete="off" style="width:100%;padding:8px;font:inherit"></label></p>
     <p><label id="secretLabel">Sandbox secret<br><input id="secretInput" autocomplete="off" style="width:100%;padding:8px;font:inherit"></label></p>
     <button id="saveKeysBtn" class="primary">Save keys</button>
+    <button id="cancelKeysBtn" class="hidden">Cancel</button>
   </div>
 
   <!-- Shown before a bank is connected -->
   <div id="welcome" class="card welcome hidden">
     <h2>Connect a bank to get started</h2>
-    <p class="label" id="sandboxHint">In Sandbox mode, use username <b>user_good</b> and password <b>pass_good</b>.</p>
+    <p class="label" id="sandboxHint">In test mode, use username <b>user_good</b> and password <b>pass_good</b>.</p>
     <button id="connectBtn" class="primary">Connect a bank</button>
   </div>
 
   <!-- Shown after a bank is connected -->
   <div id="dashboard" class="hidden">
+    <div id="people" class="people"></div>
+
     <div class="card totals">
-      <div><div class="label">Spent this month</div><div id="spent" class="big out"></div></div>
-      <div><div class="label">Money in this month</div><div id="moneyIn" class="big in"></div></div>
+      <div>
+        <div class="label">Spent in <span id="monthName"></span></div>
+        <div id="spent" class="big out"></div>
+        <div id="spentCompare" class="label"></div>
+        <div id="personSplit" class="person-split"></div>
+      </div>
+      <div>
+        <div class="label">Income in <span id="monthName2"></span></div>
+        <div id="moneyIn" class="big in"></div>
+        <div class="label">Paychecks and deposits. Moving money between your own accounts isn't counted.</div>
+      </div>
     </div>
 
     <div class="card">
-      <h2>Spending by category</h2>
-      <p class="label" style="margin-top:-8px">Click a category to see its purchases. Click a purchase's category to change it.</p>
+      <h2>Where the money went</h2>
+      <p class="label" style="margin-top:-6px">Click a category to see its purchases. The colors show whose card was used.</p>
       <div id="categories"></div>
-    </div>
-
-    <div class="card">
-      <h2>Accounts</h2>
-      <div id="accounts" class="accounts"></div>
     </div>
 
     <div class="card">
       <h2>Transactions</h2>
       <div id="filterNote" class="filter-note hidden"></div>
       <table>
-        <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th class="num">Amount</th></tr></thead>
+        <thead><tr><th>Date</th><th>Description</th><th>Category</th><th class="hide-sm">Card</th><th class="num">Amount</th></tr></thead>
         <tbody id="txnBody"></tbody>
       </table>
+    </div>
+
+    <div class="card">
+      <h2>Accounts and cards</h2>
+      <p class="label" style="margin-top:-6px">Click <b>Whose card?</b> to put a name on each card, like Jonnie or Leonora.</p>
+      <div id="accounts" class="accounts"></div>
     </div>
   </div>
 </main>
@@ -134,7 +171,7 @@
     </label>
     <div id="newCatWrap" class="hidden">
       <label>New category name
-        <input type="text" id="newCatInput" maxlength="40" placeholder="e.g. Coffee, Kids, Gas">
+        <input type="text" id="newCatInput" maxlength="40" placeholder="e.g. Kids, Gifts, Dog">
       </label>
     </div>
     <label><input type="checkbox" id="catForStore" checked> Always use this for <b id="catStoreName"></b></label>
@@ -148,57 +185,66 @@
   </div>
 </div>
 
+<!-- Whose-card pop-up -->
+<div id="ownerModal" class="overlay hidden">
+  <div class="modal">
+    <h2>Whose card is this?</h2>
+    <div id="ownerAcct" class="label"></div>
+    <input type="text" id="ownerInput" maxlength="30" placeholder="e.g. Jonnie, Leonora, Joint" list="ownerList">
+    <datalist id="ownerList"></datalist>
+    <div class="row">
+      <button id="ownerCancel">Cancel</button>
+      <button id="ownerSave" class="primary">Save</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const money = n => (n ?? 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const $ = id => document.getElementById(id);
+const COLORS = ["#2563eb", "#db2777", "#16a34a", "#f59e0b", "#7c3aed", "#0891b2", "#64748b"];
 
 function show(id, yes = true) { $(id).classList.toggle("hidden", !yes); }
-
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
 function message(text, kind = "info") {
   const el = $("message");
   if (!text) { show("message", false); return; }
   el.textContent = text;
   el.className = "msg " + kind;
 }
-
 async function api(path, options = {}) {
-  const res = await fetch(path, {
-    headers: { "Content-Type": "application/json" }, ...options,
-  });
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Something went wrong");
   return data;
+}
+function setEnvBadge(env) {
+  $("envBadge").textContent = env === "sandbox" ? "Test data" : "Live bank data";
+  $("envBadge").classList.toggle("live", env !== "sandbox");
+  show("sandboxHint", env === "sandbox");
+  show("envBadge");
 }
 
 // ---- Start: ask the server whether a bank is already connected ----
 async function start() {
   const s = await api("api/status");
-  $("envBadge").textContent = s.environment === "sandbox" ? "Sandbox (test data)" : "Live data";
-  show("envBadge");
-  if (!s.keys_set) {
-    show("keysForm");
-    return;
-  }
+  setEnvBadge(s.environment);
+  if (!s.keys_set) { show("keysForm"); return; }
   show("changeKeysBtn");
-  if (s.connected) {
-    showDashboard();
-    await refresh();
-  } else {
-    show("welcome");
-  }
+  if (s.connected) { showDashboard(); await refresh(); } else { show("welcome"); }
 }
-
 function showDashboard() {
   show("welcome", false);
   show("dashboard"); show("refreshBtn"); show("disconnectBtn"); show("monthPicker");
 }
 
+// ---- Keys ----
 $("envInput").onchange = () => {
-  const prod = $("envInput").value === "production";
-  $("secretLabel").firstChild.textContent = prod ? "Production secret" : "Sandbox secret";
+  $("secretLabel").firstChild.textContent =
+    $("envInput").value === "production" ? "Production secret" : "Sandbox secret";
 };
-
-// ---- Save the keys typed into the form ----
 $("saveKeysBtn").onclick = async () => {
   try {
     await api("api/save-keys", { method: "POST", body: JSON.stringify({
@@ -206,18 +252,18 @@ $("saveKeysBtn").onclick = async () => {
       environment: $("envInput").value }) });
     show("keysForm", false);
     message("Keys checked and saved!");
-    const env = $("envInput").value;
-    $("envBadge").textContent = env === "sandbox" ? "Sandbox (test data)" : "Live data";
+    setEnvBadge($("envInput").value);
+    show("changeKeysBtn");
     const st = await api("api/status");
     if (st.connected) { showDashboard(); await refresh(); } else { show("welcome"); }
   } catch (e) { message(e.message, "error"); }
 };
-
 $("changeKeysBtn").onclick = () => {
   show("welcome", false); show("dashboard", false);
   $("clientIdInput").value = ""; $("secretInput").value = "";
-  message(""); show("keysForm");
+  message(""); show("keysForm"); show("cancelKeysBtn");
 };
+$("cancelKeysBtn").onclick = () => { show("keysForm", false); message(""); start(); };
 
 // ---- Connect a bank with Plaid Link ----
 $("connectBtn").onclick = async () => {
@@ -246,34 +292,136 @@ async function refresh() {
   btn.disabled = true; btn.textContent = "Refreshing…";
   try {
     await api("api/refresh", { method: "POST" });
-    await loadSummary($("monthPicker").value);
+    await loadSummary();
     message("");
   } catch (e) { message(e.message, "error"); }
   btn.disabled = false; btn.textContent = "Refresh";
 }
 $("refreshBtn").onclick = refresh;
-
-$("monthPicker").onchange = () => loadSummary($("monthPicker").value);
-
+$("monthPicker").onchange = () => loadSummary();
 $("disconnectBtn").onclick = async () => {
   if (!confirm("Disconnect this bank and delete the saved data?")) return;
   await api("api/disconnect", { method: "POST" });
   location.reload();
 };
 
-// ---- Your own categories ----
+// ---- Dashboard ----
 let lastSummary = null;
 let categoryFilter = null;
-let editingTxn = null;
+let personFilter = "";
+let colorOf = {};
 
+const monthLabel = m => new Date(m + "-15").toLocaleDateString("en-US", { month: "long", year: "numeric" });
+const monthShort = m => new Date(m + "-15").toLocaleDateString("en-US", { month: "long" });
+
+async function loadSummary() {
+  const month = $("monthPicker").value;
+  const q = new URLSearchParams();
+  if (month) q.set("month", month);
+  if (personFilter) q.set("person", personFilter);
+  const d = await api("api/summary?" + q.toString());
+  lastSummary = d;
+
+  // stable color per person
+  colorOf = {};
+  d.people.forEach((p, i) => colorOf[p] = COLORS[i % COLORS.length]);
+
+  $("monthPicker").innerHTML = d.months.map(m =>
+    `<option value="${m}" ${m === d.month ? "selected" : ""}>${monthLabel(m)}</option>`).join("");
+  $("monthName").textContent = $("monthName2").textContent = monthShort(d.month);
+
+  // person chips
+  $("people").innerHTML = `<span class="label">Show:</span>` +
+    [["", "Everyone"], ...d.people.map(p => [p, p])].map(([val, name]) =>
+      `<button class="chip ${val === personFilter ? "active" : ""}" data-p="${escapeHtml(val)}">
+        ${val ? `<span class="dot" style="background:${colorOf[val]}"></span>` : ""}${escapeHtml(name)}</button>`).join("");
+  document.querySelectorAll(".chip").forEach(c => c.onclick = () => { personFilter = c.dataset.p; loadSummary(); });
+
+  // totals
+  $("spent").textContent = money(d.spent);
+  $("moneyIn").textContent = money(d.money_in);
+  if (d.prev_spent > 0) {
+    const diff = d.spent - d.prev_spent;
+    $("spentCompare").innerHTML = `${diff >= 0 ? "▲" : "▼"} ${money(Math.abs(diff))} ${diff >= 0 ? "more" : "less"} than ${monthShort(d.prev_month)} (${money(d.prev_spent)})`;
+  } else { $("spentCompare").textContent = ""; }
+  $("personSplit").innerHTML = personFilter ? "" : Object.entries(d.per_person)
+    .sort((a, b) => b[1] - a[1])
+    .map(([p, v]) => `<span><span class="dot" style="background:${colorOf[p] || "#999"}"></span> ${escapeHtml(p)}: <b>${money(v)}</b></span>`).join("");
+
+  // categories
+  $("categories").innerHTML = d.categories.length ? d.categories.map(c => {
+    const parts = Object.entries(c.by_person).filter(([, v]) => v > 0);
+    const stack = parts.map(([p, v]) =>
+      `<span title="${escapeHtml(p)}: ${money(v)}" style="width:${(v / c.total) * 100}%;background:${colorOf[p] || "#999"}"></span>`).join("");
+    const who = parts.length > 1 || !personFilter
+      ? parts.sort((a, b) => b[1] - a[1]).map(([p, v]) => `${escapeHtml(p)} ${money(v)}`).join(" · ") : "";
+    let change = "";
+    if (c.last_month > 0) {
+      const pct = Math.round(((c.total - c.last_month) / c.last_month) * 100);
+      change = ` · <span class="change ${pct > 0 ? "up" : "down"}">${pct > 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs ${monthShort(d.prev_month)}</span>`;
+    } else if (d.prev_spent > 0) { change = " · new this month"; }
+    return `<div class="cat-row" data-cat="${escapeHtml(c.category)}">
+        <div><span class="cat-name">${escapeHtml(c.category)}</span>
+          <div class="cat-meta">${c.share}% of spending${change}${who ? "<br>" + who : ""}</div></div>
+        <div class="num"><b>${money(c.total)}</b></div>
+        <div class="stack" style="width:${Math.max(4, (c.total / d.categories[0].total) * 100)}%">${stack}</div>
+      </div>`;
+  }).join("") : `<p class="label">No spending this month yet.</p>`;
+  document.querySelectorAll(".cat-row").forEach(r => r.onclick = () => setFilter(r.dataset.cat));
+
+  // accounts
+  $("accounts").innerHTML = d.accounts.map(a => `
+    <div class="acct">
+      <div><b>${escapeHtml(a.name)}</b> <span class="label">••${escapeHtml(a.mask || "")}</span></div>
+      <div class="label">${escapeHtml(a.type || "")}</div>
+      <div class="big" style="font-size:20px">${money(a.current)}</div>
+      ${a.available != null ? `<div class="label">Available: ${money(a.available)}</div>` : ""}
+      <button data-acct="${a.id}">${a.person
+        ? `<span class="dot" style="background:${colorOf[a.person] || "#999"}"></span> ${escapeHtml(a.person)} · change`
+        : "Whose card?"}</button>
+    </div>`).join("");
+  document.querySelectorAll("[data-acct]").forEach(b => b.onclick = () => openOwnerEditor(b.dataset.acct));
+
+  if (categoryFilter && !d.transactions.some(x => x.category === categoryFilter)) categoryFilter = null;
+  drawTransactions();
+}
+
+function setFilter(cat) {
+  categoryFilter = (categoryFilter === cat) ? null : cat;
+  drawTransactions();
+  if (categoryFilter) $("txnBody").closest(".card").scrollIntoView({ behavior: "smooth" });
+}
+
+function drawTransactions() {
+  const d = lastSummary;
+  document.querySelectorAll(".cat-row").forEach(r => r.classList.toggle("active", r.dataset.cat === categoryFilter));
+  const list = categoryFilter ? d.transactions.filter(t => t.category === categoryFilter) : d.transactions;
+  if (categoryFilter) {
+    $("filterNote").innerHTML = `Showing only <b>${escapeHtml(categoryFilter)}</b> · <a href="#" id="clearFilter">show all</a>`;
+    show("filterNote");
+    $("clearFilter").onclick = (e) => { e.preventDefault(); setFilter(categoryFilter); };
+  } else { show("filterNote", false); }
+  $("txnBody").innerHTML = list.length ? list.map(t => `
+    <tr>
+      <td>${t.date.slice(5)}</td>
+      <td>${escapeHtml(t.name)}${t.pending ? '<span class="pending">pending</span>' : ""}</td>
+      <td><button class="cat-btn" data-id="${t.id}" title="Click to change">${escapeHtml(t.category)}</button>${t.has_rule ? '<span class="rule-dot" title="Always sorted this way">●</span>' : ""}</td>
+      <td class="label hide-sm"><span class="dot" style="background:${colorOf[t.person] || "#999"}"></span> ${escapeHtml(t.person)}</td>
+      <td class="num ${t.amount > 0 ? "out" : "in"}">${t.amount > 0 ? "-" : "+"}${money(Math.abs(t.amount))}</td>
+    </tr>`).join("")
+    : `<tr><td colspan="5" class="label">No transactions.</td></tr>`;
+  document.querySelectorAll(".cat-btn").forEach(b => b.onclick = () => openCategoryEditor(b.dataset.id));
+}
+
+// ---- Change a category ----
+let editingTxn = null;
 function openCategoryEditor(id) {
   const txn = lastSummary.transactions.find(x => x.id === id);
   if (!txn) return;
   editingTxn = txn;
   $("catTxnInfo").textContent = `${txn.date} · ${txn.name} · ${money(Math.abs(txn.amount))}`;
   $("catStoreName").textContent = txn.name;
-  const names = lastSummary.all_categories;
-  $("catSelect").innerHTML = names.map(c =>
+  $("catSelect").innerHTML = lastSummary.all_categories.map(c =>
     `<option ${c === txn.category ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")
     + `<option value="__new__">+ New category…</option>`;
   $("newCatInput").value = "";
@@ -294,84 +442,38 @@ $("catSave").onclick = async () => {
     await api("api/set-category", { method: "POST", body: JSON.stringify({
       transaction_id: editingTxn.id, category, apply_to_merchant: $("catForStore").checked }) });
     show("catModal", false);
-    await loadSummary($("monthPicker").value);
-  } catch (e) { alertInModal(e.message); }
+    await loadSummary();
+  } catch (e) { $("catTxnInfo").innerHTML = `<span style="color:var(--out)">${escapeHtml(e.message)}</span>`; }
 };
 $("removeRuleBtn").onclick = async () => {
   await api("api/remove-store-rule", { method: "POST", body: JSON.stringify({ transaction_id: editingTxn.id }) });
   show("catModal", false);
-  await loadSummary($("monthPicker").value);
+  await loadSummary();
 };
-function alertInModal(text) { $("catTxnInfo").innerHTML = `<span style="color:var(--out)">${escapeHtml(text)}</span>`; }
 
-function setFilter(cat) {
-  categoryFilter = (categoryFilter === cat) ? null : cat;
-  drawTransactions();
+// ---- Whose card ----
+let editingAcct = null;
+function openOwnerEditor(accountId) {
+  const a = lastSummary.accounts.find(x => x.id === accountId);
+  editingAcct = a;
+  $("ownerAcct").textContent = `${a.name} ••${a.mask || ""}`;
+  $("ownerInput").value = a.person || "";
+  $("ownerList").innerHTML = [...new Set(lastSummary.accounts.map(x => x.person).filter(Boolean))]
+    .map(p => `<option value="${escapeHtml(p)}">`).join("");
+  show("ownerModal");
+  $("ownerInput").focus();
 }
-
-function drawTransactions() {
-  const d = lastSummary;
-  document.querySelectorAll(".bar-row").forEach(r => r.classList.toggle("active", r.dataset.cat === categoryFilter));
-  const list = categoryFilter ? d.transactions.filter(t => t.category === categoryFilter) : d.transactions;
-  if (categoryFilter) {
-    $("filterNote").innerHTML = `Showing only <b>${escapeHtml(categoryFilter)}</b> · <a href="#" id="clearFilter">show all</a>`;
-    show("filterNote");
-    $("clearFilter").onclick = (e) => { e.preventDefault(); setFilter(categoryFilter); };
-  } else { show("filterNote", false); }
-  $("txnBody").innerHTML = list.length
-    ? list.map(t => `
-        <tr>
-          <td>${t.date}</td>
-          <td>${escapeHtml(t.name)}${t.pending ? '<span class="pending">pending</span>' : ""}</td>
-          <td><button class="cat-btn" data-id="${t.id}" title="Click to change">${escapeHtml(t.category)}</button>${t.has_rule ? '<span class="rule-dot" title="Always sorted this way">●</span>' : ""}</td>
-          <td class="label">${escapeHtml(t.account)}</td>
-          <td class="num ${t.amount > 0 ? "out" : "in"}">${t.amount > 0 ? "-" : "+"}${money(Math.abs(t.amount))}</td>
-        </tr>`).join("")
-    : `<tr><td colspan="5" class="label">No transactions.</td></tr>`;
-  document.querySelectorAll(".cat-btn").forEach(b => b.onclick = () => openCategoryEditor(b.dataset.id));
-}
-
-// ---- Draw the dashboard ----
-async function loadSummary(month) {
-  const d = await api("api/summary" + (month ? "?month=" + month : ""));
-
-  // Month dropdown (keep the current month even if it has no data yet)
-  const months = Array.from(new Set([d.month, ...d.months])).sort().reverse();
-  $("monthPicker").innerHTML = months.map(m => {
-    const label = new Date(m + "-15").toLocaleDateString("en-US", { month: "long", year: "numeric" });
-    return `<option value="${m}" ${m === d.month ? "selected" : ""}>${label}</option>`;
-  }).join("");
-
-  $("spent").textContent = money(d.spent);
-  $("moneyIn").textContent = money(d.money_in);
-
-  const max = Math.max(1, ...d.categories.map(c => c.total));
-  $("categories").innerHTML = d.categories.length
-    ? d.categories.map(c => `
-        <div class="bar-row" data-cat="${escapeHtml(c.category)}">
-          <div>${escapeHtml(c.category)}</div>
-          <div><div class="bar" style="width:${(c.total / max) * 100}%"></div></div>
-          <div class="num">${money(c.total)}</div>
-        </div>`).join("")
-    : `<p class="label">No spending this month yet.</p>`;
-
-  $("accounts").innerHTML = d.accounts.map(a => `
-    <div class="acct">
-      <div><b>${a.name}</b> <span class="label">••${a.mask || ""}</span></div>
-      <div class="label">${a.type || ""}</div>
-      <div class="big" style="font-size:20px">${money(a.current)}</div>
-      ${a.available != null ? `<div class="label">Available: ${money(a.available)}</div>` : ""}
-    </div>`).join("");
-
-  document.querySelectorAll(".bar-row").forEach(r => r.onclick = () => setFilter(r.dataset.cat));
-  lastSummary = d;
-  if (categoryFilter && !d.transactions.some(x => x.category === categoryFilter)) categoryFilter = null;
-  drawTransactions();
-}
-
-function escapeHtml(s) {
-  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
+$("ownerCancel").onclick = () => show("ownerModal", false);
+$("ownerModal").onclick = (e) => { if (e.target.id === "ownerModal") show("ownerModal", false); };
+$("ownerSave").onclick = async () => {
+  await api("api/label-account", { method: "POST", body: JSON.stringify({
+    account_id: editingAcct.id, label: $("ownerInput").value }) });
+  show("ownerModal", false);
+  await loadSummary();
+};
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { show("catModal", false); show("ownerModal", false); }
+});
 
 start().catch(e => message(e.message, "error"));
 </script>
