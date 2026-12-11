@@ -169,9 +169,12 @@ def find_recurring(transactions):
             c["items"].sort(key=lambda x: x[1]["date"])
             last_id, last = c["items"][-1]
             txn_ids.update(i for i, _ in c["items"])
+            amounts = [x[1]["amount"] for x in c["items"]]
             bills.append({
                 "name": last.get("name"),
                 "amount": round(c["mid"], 2),
+                "count": len(c["items"]),
+                "spread": round(max(amounts) - min(amounts), 2),
                 "months": len(months),
                 "last_date": last["date"],
                 "last_id": last_id,
@@ -521,6 +524,16 @@ def summary():
         if not last or last["is_income"]:
             continue
         if last["is_transfer"] and not b["keep_if_transfer"]:
+            continue
+        # A bill comes about once a month (not every few days like groceries)
+        if b["count"] > b["months"] + 1:
+            continue
+        # Everyday shopping only counts if it's the exact same amount every time (like Prime)
+        everyday = last["group"] in ("Groceries", "Eating Out", "Shopping") or last["category"] in (
+            "Gas (Car)", "Public Transit", "Uber & Taxis", "Parking & Tolls", "Home Repairs & Furniture")
+        if everyday and (b["spread"] > 0.01 or b["count"] != b["months"]):
+            continue
+        if not everyday and b["spread"] > max(1.0, 0.05 * b["amount"]):
             continue
         bills.append({
             "name": b["name"],
