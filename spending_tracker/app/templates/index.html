@@ -54,6 +54,24 @@
   .stack span { height: 100%; }
   .change.up { color: var(--out); } .change.down { color: var(--in); }
 
+  /* groups */
+  .grp { border-bottom: 1px solid var(--line); }
+  .grp:last-child { border-bottom: 0; }
+  .grp-head { display: grid; grid-template-columns: 22px 1fr 120px; gap: 4px 10px; padding: 12px 6px;
+              cursor: pointer; border-radius: 8px; align-items: center; }
+  .grp-head:hover { background: #f8fafc; }
+  .grp-name { font-weight: 700; font-size: 16px; }
+  .arrow { color: var(--muted); transition: transform .15s; }
+  .grp.open .arrow { transform: rotate(90deg); }
+  .grp-head .stack { grid-column: 2 / -1; }
+  .subs { display: none; padding: 0 6px 10px 38px; }
+  .grp.open .subs { display: block; }
+  .sub { display: grid; grid-template-columns: 1fr 110px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+  .sub:hover, .sub.active { background: #eef2ff; }
+  .bal-row { display: flex; justify-content: space-between; padding: 10px 2px; border-bottom: 1px solid var(--line);
+             font-size: 15px; }
+  .bal-row:last-child { border-bottom: 0; }
+  .bal-amt { font-weight: 600; font-variant-numeric: tabular-nums; }
   /* accounts */
   .accounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
   .acct { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
@@ -122,41 +140,36 @@
 
   <!-- Shown after a bank is connected -->
   <div id="dashboard" class="hidden">
-    <div id="people" class="people"></div>
+    <div id="people" class="people hidden"></div>
 
-    <div class="card totals">
-      <div>
+    <div class="totals" style="margin-bottom:18px">
+      <div class="card" style="margin:0">
         <div class="label">Spent in <span id="monthName"></span></div>
         <div id="spent" class="big out"></div>
         <div id="spentCompare" class="label"></div>
         <div id="personSplit" class="person-split"></div>
+        <div style="margin-top:10px" class="label">Income: <b id="moneyIn" class="in"></b></div>
       </div>
-      <div>
-        <div class="label">Income in <span id="monthName2"></span></div>
-        <div id="moneyIn" class="big in"></div>
-        <div class="label">Paychecks and deposits. Moving money between your own accounts isn't counted.</div>
+      <div class="card" style="margin:0">
+        <div class="label" style="margin-bottom:4px">Balances right now</div>
+        <div id="balances"></div>
       </div>
     </div>
 
     <div class="card">
       <h2>Where the money went</h2>
-      <p class="label" style="margin-top:-6px">Click a category to see its purchases. The colors show whose card was used.</p>
-      <div id="categories"></div>
+      <p class="label" style="margin-top:-6px">Click a group to open it. Click a category to see its purchases.</p>
+      <div id="groups"></div>
     </div>
 
     <div class="card">
       <h2>Transactions</h2>
       <div id="filterNote" class="filter-note hidden"></div>
       <table>
-        <thead><tr><th>Date</th><th>Description</th><th>Category</th><th class="hide-sm">Card</th><th class="num">Amount</th></tr></thead>
+        <thead><tr><th>Date</th><th>Description</th><th>Category</th><th class="hide-sm">Account</th><th class="num">Amount</th></tr></thead>
         <tbody id="txnBody"></tbody>
       </table>
-    </div>
-
-    <div class="card">
-      <h2>Accounts and cards</h2>
-      <p class="label" style="margin-top:-6px">Click <b>Whose card?</b> to put a name on each card, like Jonnie or Leonora.</p>
-      <div id="accounts" class="accounts"></div>
+      <p class="label">Wrong category? Click it to fix it. Leave "Always use this" checked and the app remembers that store.</p>
     </div>
   </div>
 </main>
@@ -171,7 +184,10 @@
     </label>
     <div id="newCatWrap" class="hidden">
       <label>New category name
-        <input type="text" id="newCatInput" maxlength="40" placeholder="e.g. Kids, Gifts, Dog">
+        <input type="text" id="newCatInput" maxlength="40" placeholder="e.g. Dog, Lottery, Hobbies">
+      </label>
+      <label>Put it in group
+        <select id="newCatGroup"></select>
       </label>
     </div>
     <label><input type="checkbox" id="catForStore" checked> Always use this for <b id="catStoreName"></b></label>
@@ -310,6 +326,7 @@ let lastSummary = null;
 let categoryFilter = null;
 let personFilter = "";
 let colorOf = {};
+const openGroups = new Set();
 
 const monthLabel = m => new Date(m + "-15").toLocaleDateString("en-US", { month: "long", year: "numeric" });
 const monthShort = m => new Date(m + "-15").toLocaleDateString("en-US", { month: "long" });
@@ -328,7 +345,7 @@ async function loadSummary() {
 
   $("monthPicker").innerHTML = d.months.map(m =>
     `<option value="${m}" ${m === d.month ? "selected" : ""}>${monthLabel(m)}</option>`).join("");
-  $("monthName").textContent = $("monthName2").textContent = monthShort(d.month);
+  $("monthName").textContent = monthShort(d.month);
 
   // person chips
   $("people").innerHTML = `<span class="label">Show:</span>` +
@@ -336,6 +353,8 @@ async function loadSummary() {
       `<button class="chip ${val === personFilter ? "active" : ""}" data-p="${escapeHtml(val)}">
         ${val ? `<span class="dot" style="background:${colorOf[val]}"></span>` : ""}${escapeHtml(name)}</button>`).join("");
   document.querySelectorAll(".chip").forEach(c => c.onclick = () => { personFilter = c.dataset.p; loadSummary(); });
+
+  show("people", d.people.length > 1);
 
   // totals
   $("spent").textContent = money(d.spent);
@@ -348,39 +367,48 @@ async function loadSummary() {
     .sort((a, b) => b[1] - a[1])
     .map(([p, v]) => `<span><span class="dot" style="background:${colorOf[p] || "#999"}"></span> ${escapeHtml(p)}: <b>${money(v)}</b></span>`).join("");
 
-  // categories
-  $("categories").innerHTML = d.categories.length ? d.categories.map(c => {
-    const parts = Object.entries(c.by_person).filter(([, v]) => v > 0);
-    const stack = parts.map(([p, v]) =>
-      `<span title="${escapeHtml(p)}: ${money(v)}" style="width:${(v / c.total) * 100}%;background:${colorOf[p] || "#999"}"></span>`).join("");
-    const who = parts.length > 1 || !personFilter
-      ? parts.sort((a, b) => b[1] - a[1]).map(([p, v]) => `${escapeHtml(p)} ${money(v)}`).join(" · ") : "";
-    let change = "";
-    if (c.last_month > 0) {
-      const pct = Math.round(((c.total - c.last_month) / c.last_month) * 100);
-      change = ` · <span class="change ${pct > 0 ? "up" : "down"}">${pct > 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs ${monthShort(d.prev_month)}</span>`;
-    } else if (d.prev_spent > 0) { change = " · new this month"; }
-    return `<div class="cat-row" data-cat="${escapeHtml(c.category)}">
-        <div><span class="cat-name">${escapeHtml(c.category)}</span>
-          <div class="cat-meta">${c.share}% of spending${change}${who ? "<br>" + who : ""}</div></div>
-        <div class="num"><b>${money(c.total)}</b></div>
-        <div class="stack" style="width:${Math.max(4, (c.total / d.categories[0].total) * 100)}%">${stack}</div>
-      </div>`;
-  }).join("") : `<p class="label">No spending this month yet.</p>`;
-  document.querySelectorAll(".cat-row").forEach(r => r.onclick = () => setFilter(r.dataset.cat));
-
-  // accounts
-  $("accounts").innerHTML = d.accounts.map(a => `
-    <div class="acct">
-      <div><b>${escapeHtml(a.name)}</b> <span class="label">••${escapeHtml(a.mask || "")}</span></div>
-      <div class="label">${escapeHtml(a.type || "")}</div>
-      <div class="big" style="font-size:20px">${money(a.current)}</div>
-      ${a.available != null ? `<div class="label">Available: ${money(a.available)}</div>` : ""}
-      <button data-acct="${a.id}">${a.person
-        ? `<span class="dot" style="background:${colorOf[a.person] || "#999"}"></span> ${escapeHtml(a.person)} · change`
-        : "Whose card?"}</button>
+  // balances: one simple line per account
+  $("balances").innerHTML = d.accounts.map(a => `
+    <div class="bal-row">
+      <span>${escapeHtml(a.name)}</span>
+      <span class="bal-amt ${a.is_debt ? "out" : ""}">${a.is_debt ? "owe " : ""}${money(a.is_debt ? a.current : (a.available ?? a.current))}</span>
     </div>`).join("");
-  document.querySelectorAll("[data-acct]").forEach(b => b.onclick = () => openOwnerEditor(b.dataset.acct));
+
+  // groups with categories inside
+  const top = d.groups.length ? d.groups[0].total : 1;
+  const changeText = (now, before) => {
+    if (!(before > 0)) return d.prev_spent > 0 ? " · new this month" : "";
+    const pct = Math.round(((now - before) / before) * 100);
+    if (pct === 0) return " · same as last month";
+    return ` · <span class="change ${pct > 0 ? "up" : "down"}">${pct > 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs ${monthShort(d.prev_month)}</span>`;
+  };
+  const stackOf = (byPerson, total) => {
+    const parts = Object.entries(byPerson).filter(([, v]) => v > 0);
+    if (!d.people.length || parts.length === 0) return `<span style="width:100%;background:var(--accent)"></span>`;
+    return parts.map(([p, v]) => `<span title="${escapeHtml(p)}: ${money(v)}" style="width:${(v / total) * 100}%;background:${colorOf[p] || "#999"}"></span>`).join("");
+  };
+  $("groups").innerHTML = d.groups.length ? d.groups.map(g => `
+    <div class="grp ${openGroups.has(g.group) ? "open" : ""}" data-group="${escapeHtml(g.group)}">
+      <div class="grp-head">
+        <span class="arrow">▶</span>
+        <div><span class="grp-name">${escapeHtml(g.group)}</span>
+          <div class="cat-meta">${g.share}% of spending${changeText(g.total, g.last_month)}</div></div>
+        <div class="num"><b>${money(g.total)}</b></div>
+        <div class="stack" style="width:${Math.max(4, (g.total / top) * 100)}%">${stackOf(g.by_person, g.total)}</div>
+      </div>
+      <div class="subs">${g.categories.map(c => `
+        <div class="sub" data-cat="${escapeHtml(c.category)}">
+          <div>${escapeHtml(c.category)} <span class="cat-meta">${changeText(c.total, c.last_month).replace(/^ · /, "")}</span></div>
+          <div class="num">${money(c.total)}</div>
+        </div>`).join("")}
+      </div>
+    </div>`).join("") : `<p class="label">No spending this month yet.</p>`;
+  document.querySelectorAll(".grp-head").forEach(h => h.onclick = () => {
+    const g = h.parentElement; g.classList.toggle("open");
+    const name = g.dataset.group;
+    g.classList.contains("open") ? openGroups.add(name) : openGroups.delete(name);
+  });
+  document.querySelectorAll(".sub").forEach(s => s.onclick = () => setFilter(s.dataset.cat));
 
   if (categoryFilter && !d.transactions.some(x => x.category === categoryFilter)) categoryFilter = null;
   drawTransactions();
@@ -394,7 +422,7 @@ function setFilter(cat) {
 
 function drawTransactions() {
   const d = lastSummary;
-  document.querySelectorAll(".cat-row").forEach(r => r.classList.toggle("active", r.dataset.cat === categoryFilter));
+  document.querySelectorAll(".sub").forEach(r => r.classList.toggle("active", r.dataset.cat === categoryFilter));
   const list = categoryFilter ? d.transactions.filter(t => t.category === categoryFilter) : d.transactions;
   if (categoryFilter) {
     $("filterNote").innerHTML = `Showing only <b>${escapeHtml(categoryFilter)}</b> · <a href="#" id="clearFilter">show all</a>`;
@@ -406,7 +434,7 @@ function drawTransactions() {
       <td>${t.date.slice(5)}</td>
       <td>${escapeHtml(t.name)}${t.pending ? '<span class="pending">pending</span>' : ""}</td>
       <td><button class="cat-btn" data-id="${t.id}" title="Click to change">${escapeHtml(t.category)}</button>${t.has_rule ? '<span class="rule-dot" title="Always sorted this way">●</span>' : ""}</td>
-      <td class="label hide-sm"><span class="dot" style="background:${colorOf[t.person] || "#999"}"></span> ${escapeHtml(t.person)}</td>
+      <td class="label hide-sm">${d.people.length ? `<span class="dot" style="background:${colorOf[t.person] || "#999"}"></span> ${escapeHtml(t.person)}` : escapeHtml(t.account)}</td>
       <td class="num ${t.amount > 0 ? "out" : "in"}">${t.amount > 0 ? "-" : "+"}${money(Math.abs(t.amount))}</td>
     </tr>`).join("")
     : `<tr><td colspan="5" class="label">No transactions.</td></tr>`;
@@ -421,9 +449,11 @@ function openCategoryEditor(id) {
   editingTxn = txn;
   $("catTxnInfo").textContent = `${txn.date} · ${txn.name} · ${money(Math.abs(txn.amount))}`;
   $("catStoreName").textContent = txn.name;
-  $("catSelect").innerHTML = lastSummary.all_categories.map(c =>
-    `<option ${c === txn.category ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")
+  $("catSelect").innerHTML = Object.entries(lastSummary.category_choices).map(([g, cats]) =>
+    `<optgroup label="${escapeHtml(g)}">` + cats.map(c =>
+      `<option ${c === txn.category ? "selected" : ""}>${escapeHtml(c)}</option>`).join("") + `</optgroup>`).join("")
     + `<option value="__new__">+ New category…</option>`;
+  $("newCatGroup").innerHTML = lastSummary.group_names.map(g => `<option>${escapeHtml(g)}</option>`).join("");
   $("newCatInput").value = "";
   show("newCatWrap", false);
   $("catForStore").checked = true;
@@ -440,7 +470,8 @@ $("catSave").onclick = async () => {
   const category = $("catSelect").value === "__new__" ? $("newCatInput").value : $("catSelect").value;
   try {
     await api("api/set-category", { method: "POST", body: JSON.stringify({
-      transaction_id: editingTxn.id, category, apply_to_merchant: $("catForStore").checked }) });
+      transaction_id: editingTxn.id, category, apply_to_merchant: $("catForStore").checked,
+      group: $("catSelect").value === "__new__" ? $("newCatGroup").value : "" }) });
     show("catModal", false);
     await loadSummary();
   } catch (e) { $("catTxnInfo").innerHTML = `<span style="color:var(--out)">${escapeHtml(e.message)}</span>`; }

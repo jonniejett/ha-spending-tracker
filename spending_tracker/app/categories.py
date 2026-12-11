@@ -1,0 +1,172 @@
+"""
+How purchases get sorted into groups and categories.
+
+Order of checks for each purchase:
+  1. Your own choice for that purchase or that store (set in the app)
+  2. Store-name rules below (e.g. anything with "verizon" -> House / Phone & Internet)
+  3. Plaid's detailed category (e.g. FOOD_AND_DRINK_GROCERIES -> Groceries)
+  4. Plaid's broad category
+"""
+import re
+
+# The groups, in the order they're shown, with the categories inside each one
+GROUPS = {
+    "House": ["Mortgage", "Rent", "Electric & Gas", "Water", "Phone & Internet", "Home Insurance",
+              "Home Repairs & Furniture", "House (Other)"],
+    "Car": ["Car Lease / Payment", "Car Insurance", "Gas (Car)", "Parking & Tolls", "Car Maintenance",
+            "Uber & Taxis", "Public Transit"],
+    "Eating Out": ["Restaurants", "Fast Food", "Coffee", "Alcohol"],
+    "Groceries": ["Groceries"],
+    "Subscriptions": ["Streaming", "Music", "Apps & Software", "Subscriptions (Other)"],
+    "Shopping": ["Online Shopping", "Big Box Stores", "Clothing", "Electronics", "Gifts", "Pets",
+                 "Convenience Stores", "Shopping (Other)"],
+    "Travel": ["Flights", "Hotels", "Rental Cars", "Travel (Other)"],
+    "Health & Personal": ["Pharmacy", "Doctors & Medical", "Gym", "Hair & Beauty", "Laundry"],
+    "Kids & Family": ["Childcare", "Education", "Kids"],
+    "Other": ["Insurance (Other)", "Entertainment", "Services", "Bank Fees", "Donations", "Taxes",
+              "Loans", "Government", "Other"],
+}
+SPECIAL = ["Income", "Transfer"]   # not counted as spending
+
+GROUP_OF = {cat: g for g, cats in GROUPS.items() for cat in cats}
+
+# ---------------------------------------------------------------------------
+# 2. Store-name rules (lowercase words found in the store / description)
+#    These win over Plaid's guess, because Plaid often files bills as "transfers".
+# ---------------------------------------------------------------------------
+NAME_RULES = [
+    # House
+    (r"mortgage|mtg pmt|mr\.? ?cooper|rocket mortgage|loandepot|newrez|shellpoint|pennymac|"
+     r"freedom mortgage|home loan|lakeview loan|dovenmuehle|cenlar|nationstar|guild mortgage", "Mortgage"),
+    (r"orange (&|and) rockland|o&r utilities|con ?ed|consolidated edison|national grid|pseg|"
+     r"central hudson|nyseg|jcp&l|eversource|electric|energy", "Electric & Gas"),
+    (r"suez|veolia|water", "Water"),
+    (r"verizon|fios|optimum|altice|spectrum|xfinity|comcast|t-mobile|at&t|cricket|mint mobile|"
+     r"google fi|visible", "Phone & Internet"),
+    (r"home depot|lowe'?s|ikea|wayfair|ace hardware|bed bath", "Home Repairs & Furniture"),
+    # Car
+    (r"toyota (financial|motor credit)|honda financial|american honda|nissan (motor|infiniti) |"
+     r"gm financial|ford credit|hyundai (motor )?finance|kia (motors )?finance|ally (auto|financial)|"
+     r"bmw financial|mercedes-benz financial|lexus financial|subaru motors finance|vw credit|"
+     r"santander consumer|capital one auto|chase auto|car lease|auto lease|auto loan", "Car Lease / Payment"),
+    (r"geico|progressive|state farm|allstate|liberty mutual|nationwide|farmers ins|travelers ins|"
+     r"esurance|usaa|plymouth rock|nj ?m insurance|root insurance", "Car Insurance"),
+    (r"shell|exxon|mobil|bp |sunoco|citgo|speedway|gulf oil|valero|wawa fuel|quickchek|costco gas|"
+     r"getty", "Gas (Car)"),
+    (r"e-?z ?pass|ezpass|toll|parkmobile|spothero|parking", "Parking & Tolls"),
+    (r"uber(?! eats)|lyft|taxi", "Uber & Taxis"),
+    (r"jiffy lube|valvoline|midas|pep boys|firestone|car wash|autozone|advance auto|napa", "Car Maintenance"),
+    # Subscriptions
+    (r"netflix|hulu|disney ?\+|disney plus|hbo|max\.com|paramount|peacock|apple ?tv|youtube ?tv|"
+     r"youtube premium|sling|fubo|espn\+|prime video", "Streaming"),
+    (r"spotify|apple music|pandora|sirius|audible|tidal", "Music"),
+    (r"apple\.com/bill|itunes|icloud|google (storage|one)|microsoft|adobe|dropbox|openai|chatgpt|"
+     r"anthropic|claude\.ai|github|1password|norton|mcafee", "Apps & Software"),
+    (r"amazon prime|prime membership|costco membership|sam'?s club membership|patreon", "Subscriptions (Other)"),
+    # Food
+    (r"uber ?eats|doordash|grubhub|seamless|postmates", "Restaurants"),
+    (r"starbucks|dunkin|coffee", "Coffee"),
+]
+NAME_RULES = [(re.compile(p), c) for p, c in NAME_RULES]
+
+# ---------------------------------------------------------------------------
+# 3. Plaid's detailed categories
+# ---------------------------------------------------------------------------
+DETAILED = {
+    "LOAN_PAYMENTS_MORTGAGE_PAYMENT": "Mortgage",
+    "LOAN_PAYMENTS_CAR_PAYMENT": "Car Lease / Payment",
+    "LOAN_PAYMENTS_STUDENT_LOAN_PAYMENT": "Loans",
+    "LOAN_PAYMENTS_PERSONAL_LOAN_PAYMENT": "Loans",
+    "LOAN_PAYMENTS_OTHER_PAYMENT": "Loans",
+    "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT": "Transfer",
+    "RENT_AND_UTILITIES_RENT": "Rent",
+    "RENT_AND_UTILITIES_GAS_AND_ELECTRICITY": "Electric & Gas",
+    "RENT_AND_UTILITIES_WATER": "Water",
+    "RENT_AND_UTILITIES_SEWAGE_AND_WASTE_MANAGEMENT": "House (Other)",
+    "RENT_AND_UTILITIES_OTHER_UTILITIES": "House (Other)",
+    "RENT_AND_UTILITIES_INTERNET_AND_CABLE": "Phone & Internet",
+    "RENT_AND_UTILITIES_TELEPHONE": "Phone & Internet",
+    "HOME_IMPROVEMENT_FURNITURE": "Home Repairs & Furniture",
+    "HOME_IMPROVEMENT_HARDWARE": "Home Repairs & Furniture",
+    "HOME_IMPROVEMENT_REPAIR_AND_MAINTENANCE": "Home Repairs & Furniture",
+    "HOME_IMPROVEMENT_SECURITY": "House (Other)",
+    "HOME_IMPROVEMENT_OTHER_HOME_IMPROVEMENT": "Home Repairs & Furniture",
+    "TRANSPORTATION_GAS": "Gas (Car)",
+    "TRANSPORTATION_PARKING": "Parking & Tolls",
+    "TRANSPORTATION_TOLLS": "Parking & Tolls",
+    "TRANSPORTATION_TAXIS_AND_RIDE_SHARES": "Uber & Taxis",
+    "TRANSPORTATION_PUBLIC_TRANSIT": "Public Transit",
+    "GENERAL_SERVICES_AUTOMOTIVE": "Car Maintenance",
+    "FOOD_AND_DRINK_RESTAURANT": "Restaurants",
+    "FOOD_AND_DRINK_FAST_FOOD": "Fast Food",
+    "FOOD_AND_DRINK_COFFEE": "Coffee",
+    "FOOD_AND_DRINK_BEER_WINE_AND_LIQUOR": "Alcohol",
+    "FOOD_AND_DRINK_GROCERIES": "Groceries",
+    "FOOD_AND_DRINK_VENDING_MACHINES": "Fast Food",
+    "FOOD_AND_DRINK_OTHER_FOOD_AND_DRINK": "Restaurants",
+    "ENTERTAINMENT_TV_AND_MOVIES": "Streaming",
+    "ENTERTAINMENT_MUSIC_AND_AUDIO": "Music",
+    "GENERAL_MERCHANDISE_ONLINE_MARKETPLACES": "Online Shopping",
+    "GENERAL_MERCHANDISE_SUPERSTORES": "Big Box Stores",
+    "GENERAL_MERCHANDISE_DEPARTMENT_STORES": "Big Box Stores",
+    "GENERAL_MERCHANDISE_DISCOUNT_STORES": "Big Box Stores",
+    "GENERAL_MERCHANDISE_CLOTHING_AND_ACCESSORIES": "Clothing",
+    "GENERAL_MERCHANDISE_ELECTRONICS": "Electronics",
+    "GENERAL_MERCHANDISE_GIFTS_AND_NOVELTIES": "Gifts",
+    "GENERAL_MERCHANDISE_PET_SUPPLIES": "Pets",
+    "GENERAL_MERCHANDISE_CONVENIENCE_STORES": "Convenience Stores",
+    "TRAVEL_FLIGHTS": "Flights",
+    "TRAVEL_LODGING": "Hotels",
+    "TRAVEL_RENTAL_CARS": "Rental Cars",
+    "MEDICAL_PHARMACIES_AND_SUPPLEMENTS": "Pharmacy",
+    "PERSONAL_CARE_GYMS_AND_FITNESS_CENTERS": "Gym",
+    "PERSONAL_CARE_HAIR_AND_BEAUTY": "Hair & Beauty",
+    "PERSONAL_CARE_LAUNDRY_AND_DRY_CLEANING": "Laundry",
+    "GENERAL_SERVICES_CHILDCARE": "Childcare",
+    "GENERAL_SERVICES_EDUCATION": "Education",
+    "GENERAL_SERVICES_INSURANCE": "Insurance (Other)",
+    "BANK_FEES_ATM_FEES": "Bank Fees",
+    "GOVERNMENT_AND_NON_PROFIT_DONATIONS": "Donations",
+    "GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT": "Taxes",
+}
+# 4. Broad categories
+PRIMARY = {
+    "INCOME": "Income",
+    "TRANSFER_IN": "Transfer",
+    "TRANSFER_OUT": "Transfer",
+    "LOAN_PAYMENTS": "Loans",
+    "RENT_AND_UTILITIES": "House (Other)",
+    "HOME_IMPROVEMENT": "Home Repairs & Furniture",
+    "TRANSPORTATION": "Uber & Taxis",
+    "FOOD_AND_DRINK": "Restaurants",
+    "GENERAL_MERCHANDISE": "Shopping (Other)",
+    "TRAVEL": "Travel (Other)",
+    "MEDICAL": "Doctors & Medical",
+    "PERSONAL_CARE": "Hair & Beauty",
+    "ENTERTAINMENT": "Entertainment",
+    "GENERAL_SERVICES": "Services",
+    "BANK_FEES": "Bank Fees",
+    "GOVERNMENT_AND_NON_PROFIT": "Government",
+}
+
+
+def auto_category(t):
+    """Pick a category for a purchase without any of your own choices."""
+    name = (t.get("name") or "").lower()
+    primary = t.get("primary") or ""
+    # Money coming in to a credit card is a payment/refund, not a bill: don't match store rules on it
+    if not (t.get("amount", 0) < 0 and primary in ("TRANSFER_IN", "INCOME")):
+        for pattern, cat in NAME_RULES:
+            if pattern.search(name):
+                return cat
+    if t.get("detailed") in DETAILED:
+        return DETAILED[t["detailed"]]
+    return PRIMARY.get(primary, "Other")
+
+
+def group_of(category, custom_groups=None):
+    if category in SPECIAL:
+        return category
+    if custom_groups and category in custom_groups:
+        return custom_groups[category]
+    return GROUP_OF.get(category, "Other")
