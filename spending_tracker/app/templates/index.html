@@ -152,6 +152,7 @@
         <div id="spentCompare" class="label"></div>
         <div id="personSplit" class="person-split"></div>
         <div style="margin-top:10px" class="label">Income: <b id="moneyIn" class="in"></b></div>
+        <div id="savedLine" class="label hidden">Moved into Oportun savings: <b id="savedOportun"></b></div>
       </div>
       <div class="card" style="margin:0">
         <div class="label" style="margin-bottom:4px">Balances right now</div>
@@ -371,6 +372,9 @@ async function loadSummary() {
   // totals
   $("spent").textContent = money(d.spent);
   $("moneyIn").textContent = money(d.money_in);
+  show("savedLine", Math.abs(d.saved_oportun) >= 0.01);
+  $("savedOportun").textContent = (d.saved_oportun < 0 ? "-" : "") + money(Math.abs(d.saved_oportun))
+    + (d.saved_oportun < 0 ? " (more came back out than went in)" : "");
   if (d.prev_spent > 0) {
     const diff = d.spent - d.prev_spent;
     $("spentCompare").innerHTML = `${diff >= 0 ? "▲" : "▼"} ${money(Math.abs(diff))} ${diff >= 0 ? "more" : "less"} than ${monthShort(d.prev_month)} (${money(d.prev_spent)})`;

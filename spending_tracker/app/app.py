@@ -141,6 +141,7 @@ def find_recurring(transactions):
     """Charges from the same store, about the same amount, in at least 2 different months."""
     from statistics import median
     skip_words = ("xfer", "transfer to", "payment received", "thank you", "deposit", "zelle", "venmo")
+    # (Oportun's savings moves are skipped later as transfers; its fee still counts)
     by_store = defaultdict(list)
     for txn_id, t in transactions.items():
         name = merchant_key(t.get("name"))
@@ -455,6 +456,12 @@ def summary():
         return spent, money_in, by_cat
 
     spent, money_in, by_cat = totals_for(month)
+
+    # Money moved into Oportun savings this month (out minus back in)
+    saved_oportun = sum(
+        t["amount"] for t in all_txns
+        if t["date"].startswith(month) and "oportun" in (t.get("name") or "").lower() and t["is_transfer"]
+    )
     prev_spent, _, prev_by_cat = totals_for(prev_month)
 
     def pct(v):
@@ -565,6 +572,7 @@ def summary():
         "people": people,
         "person_filter": person_filter,
         "bills": bills,
+        "saved_oportun": round(saved_oportun, 2),
         "bills_total": round(sum(b["amount"] for b in bills), 2),
     })
 

@@ -18,11 +18,14 @@ GROUPS = {
     "Work Commute": ["Public Transit"],
     "Eating Out": ["Restaurants", "Fast Food", "Coffee", "Alcohol"],
     "Groceries": ["Groceries"],
-    "Subscriptions": ["Apple One / iCloud", "Streaming", "Music", "Apps & Software", "Subscriptions (Other)"],
+    "Subscriptions": ["Apple One / iCloud", "Streaming", "Music", "Apps & Software", "Oportun Membership",
+                      "Subscriptions (Other)"],
     "Shopping": ["Online Shopping", "Big Box Stores", "Clothing", "Electronics", "Gifts", "Pets",
                  "Convenience Stores", "Shopping (Other)"],
     "Travel": ["Flights", "Hotels", "Rental Cars", "Travel (Other)"],
-    "Pay Later & Loans": ["Klarna", "Affirm", "Afterpay", "PayPal Pay in 4", "Pay Later (Other)", "Loans"],
+    "Pay Later & Loans": ["Klarna", "Affirm", "Afterpay", "PayPal Pay in 4", "Walmart Pay Later",
+                          "Pay Later (Other)", "Loans"],
+    "Zelle & Venmo": ["Zelle & Venmo"],
     "Health & Personal": ["Pharmacy", "Doctors & Medical", "Gym", "Hair & Beauty", "Laundry"],
     "Kids & Family": ["Childcare", "Education", "Kids"],
     "Other": ["Insurance (Other)", "Entertainment", "Services", "Bank Fees", "Donations", "Taxes",
@@ -43,7 +46,9 @@ NAME_RULES = [
     (r"afterpay", "Afterpay"),
     (r"paypal pay in 4|pay in 4|paypal credit", "PayPal Pay in 4"),
     (r"sezzle|zip\.co|quadpay|zip pay", "Pay Later (Other)"),
-    (r"oportun|upstart|lendingclub|sofi loan|best egg|avant", "Loans"),
+    (r"upstart|lendingclub|sofi loan|best egg|avant", "Loans"),
+    # Payments you send people/businesses
+    (r"zelle sent|^zelle\b|venmo", "Zelle & Venmo"),
     # House
     (r"mortgage|mtg pmt|roundpoint|mr\.? ?cooper|rocket mortgage|loandepot|newrez|shellpoint|pennymac|"
      r"freedom mortgage|home loan|lakeview loan|dovenmuehle|cenlar|nationstar|guild mortgage", "Mortgage"),
@@ -68,7 +73,7 @@ NAME_RULES = [
      r"metrocard|rockland coaches|transport of rockland|tappan zee express|hudson link", "Public Transit"),
     (r"jiffy lube|valvoline|midas|pep boys|firestone|car wash|autozone|advance auto|napa", "Car Maintenance"),
     # Subscriptions
-    (r"netflix|hulu|disney ?\+|disney plus|hbo|max\.com|paramount|peacock|apple ?tv|youtube ?tv|"
+    (r"^max$|netflix|hulu|disney ?\+|disney plus|hbo|max\.com|paramount|peacock|apple ?tv|youtube ?tv|"
      r"youtube premium|sling|fubo|espn\+|prime video", "Streaming"),
     (r"spotify|apple music|pandora|sirius|audible|tidal", "Music"),
     (r"apple one|apple\.com/bill|itunes|icloud|google (storage|one)|microsoft|adobe|dropbox|openai|chatgpt|"
@@ -172,6 +177,14 @@ APPLE_PLAIN = re.compile(r"^apple( services| one| inc\.?)?$")
 def auto_category(t):
     """Pick a category for a purchase without any of your own choices."""
     name = (t.get("name") or "").lower()
+    amount = t.get("amount", 0)
+    primary_ = t.get("primary") or ""
+    # Oportun is savings: money moving in/out isn't spending. Only the small monthly fee is.
+    if "oportun" in name:
+        return "Oportun Membership" if 0 < amount <= 1.50 else "Transfer"
+    # Walmart's pay-later payments come through as loan payments
+    if "walmart" in name and primary_ == "LOAN_PAYMENTS" and amount > 0:
+        return "Walmart Pay Later"
     # Apple's charges just say "Apple". The one that repeats every month is Apple One / iCloud.
     if t.get("recurring") and t.get("amount", 0) > 0 and APPLE_PLAIN.match(name.strip()):
         return "Apple One / iCloud"
