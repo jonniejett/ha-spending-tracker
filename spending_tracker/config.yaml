@@ -1,5 +1,5 @@
 name: Spending Tracker
-version: "1.1.0"
+version: "1.2.0"
 slug: spending_tracker
 description: Personal spending tracker using the Plaid API
 url: https://github.com/jonniejett/ha-spending-tracker

@@ -92,6 +92,57 @@ def pretty_category(raw):
     return raw.replace("_", " ").title()
 
 
+
+# ---------------------------------------------------------------------------
+# Your own categories
+#   rules.json keeps your choices separate from the bank data, so they
+#   survive even if you disconnect and reconnect the bank.
+#   - "merchants": always put this store in this category
+#   - "transactions": just this one purchase goes in this category
+#   - "custom": categories you created yourself
+# ---------------------------------------------------------------------------
+RULES_FILE = os.path.join(DATA_DIR, "rules.json")
+
+# Plaid categories that are moving money around, not real spending
+NOT_SPENDING = {"Transfer Out", "Transfer In", "Loan Payments"}
+
+# Plaid's main categories, always offered in the list
+STANDARD_CATEGORIES = [
+    "Bank Fees", "Entertainment", "Food And Drink", "General Merchandise", "General Services",
+    "Government And Non Profit", "Home Improvement", "Income", "Loan Payments", "Medical",
+    "Personal Care", "Rent And Utilities", "Transfer In", "Transfer Out", "Transportation", "Travel",
+]
+
+
+def load_rules():
+    if os.path.exists(RULES_FILE):
+        with open(RULES_FILE) as f:
+            r = json.load(f)
+    else:
+        r = {}
+    r.setdefault("merchants", {})
+    r.setdefault("transactions", {})
+    r.setdefault("custom", [])
+    return r
+
+
+def save_rules(r):
+    with open(RULES_FILE, "w") as f:
+        json.dump(r, f, indent=2)
+
+
+def merchant_key(name):
+    return (name or "").strip().lower()
+
+
+def effective_category(txn_id, t, rules):
+    if txn_id in rules["transactions"]:
+        return rules["transactions"][txn_id]
+    m = merchant_key(t.get("name"))
+    if m in rules["merchants"]:
+        return rules["merchants"][m]
+    return t["category"]
+
 # ---------------------------------------------------------------------------
 # Step 3: The web page
 # ---------------------------------------------------------------------------
@@ -298,8 +349,15 @@ def summary():
             "available": a["balances"].get("available"),
         })
 
-    # Transactions for the chosen month
-    all_txns = list(data["transactions"].values())
+    # Transactions for the chosen month, with your own categories applied
+    rules = load_rules()
+    all_txns = []
+    for txn_id, t in data["transactions"].items():
+        t = dict(t)
+        t["id"] = txn_id
+        t["plaid_category"] = t["category"]
+        t["category"] = effective_category(txn_id, t, rules)
+        all_txns.append(t)
     months = sorted({t["date"][:7] for t in all_txns}, reverse=True)
     month_txns = [t for t in all_txns if t["date"].startswith(month)]
     month_txns.sort(key=lambda t: t["date"], reverse=True)
@@ -311,7 +369,7 @@ def summary():
         if t["amount"] > 0:
             # Skip moving money between your own accounts and paying off cards,
             # so they don't count as "spending" twice.
-            if t["category"] in ("Transfer Out", "Loan Payments"):
+            if t["category"] in NOT_SPENDING:
                 continue
             by_category[t["category"]] += t["amount"]
             spent += t["amount"]
@@ -326,6 +384,12 @@ def summary():
 
     for t in month_txns:
         t["account"] = account_names.get(t["account_id"], "")
+        t["has_rule"] = merchant_key(t.get("name")) in rules["merchants"]
+
+    # Every category name you can pick from
+    all_category_names = sorted(
+        {t["category"] for t in all_txns} | set(STANDARD_CATEGORIES) | set(rules["custom"]) | set(rules["merchants"].values())
+    )
 
     return jsonify({
         "month": month,
@@ -335,7 +399,53 @@ def summary():
         "categories": categories,
         "transactions": month_txns,
         "accounts": accounts,
+        "all_categories": all_category_names,
     })
+
+
+@app.route("/api/set-category", methods=["POST"])
+def set_category():
+    """Change a transaction's category, and optionally every purchase from that store."""
+    body = request.json or {}
+    txn_id = body.get("transaction_id")
+    category = " ".join((body.get("category") or "").split())[:40]
+    for_store = bool(body.get("apply_to_merchant"))
+    if not category:
+        return jsonify({"error": "Please type a category name."}), 400
+
+    data = load_data()
+    t = data.get("transactions", {}).get(txn_id)
+    if not t:
+        return jsonify({"error": "That transaction wasn't found. Try Refresh."}), 400
+
+    rules = load_rules()
+    if category not in rules["custom"]:
+        rules["custom"].append(category)
+    if for_store:
+        m = merchant_key(t.get("name"))
+        rules["merchants"][m] = category
+        # a store rule replaces one-off choices for that store
+        for other_id, other in data["transactions"].items():
+            if merchant_key(other.get("name")) == m:
+                rules["transactions"].pop(other_id, None)
+    else:
+        rules["transactions"][txn_id] = category
+    save_rules(rules)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/remove-store-rule", methods=["POST"])
+def remove_store_rule():
+    """Stop always putting a store in one category (go back to the bank's category)."""
+    body = request.json or {}
+    data = load_data()
+    t = data.get("transactions", {}).get(body.get("transaction_id"))
+    if not t:
+        return jsonify({"error": "That transaction wasn't found."}), 400
+    rules = load_rules()
+    rules["merchants"].pop(merchant_key(t.get("name")), None)
+    save_rules(rules)
+    return jsonify({"ok": True})
 
 
 @app.route("/api/disconnect", methods=["POST"])

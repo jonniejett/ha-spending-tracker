@@ -46,6 +46,19 @@
   .msg.info { background: #e0e7ff; color: #3730a3; }
   .welcome { text-align: center; padding: 48px 20px; }
   .hidden { display: none; }
+  .cat-btn { border: 1px dashed var(--line); background: none; padding: 2px 8px; border-radius: 99px;
+             font-size: 13px; cursor: pointer; }
+  .cat-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .rule-dot { color: var(--accent); font-size: 11px; margin-left: 4px; }
+  .bar-row { cursor: pointer; border-radius: 6px; padding: 2px 4px; }
+  .bar-row:hover, .bar-row.active { background: #eef2ff; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex;
+             align-items: center; justify-content: center; z-index: 10; }
+  .modal { background: var(--card); border-radius: 12px; padding: 20px; width: min(420px, 92vw); }
+  .modal h2 { font-size: 16px; margin: 0 0 6px; }
+  .modal select, .modal input[type=text] { width: 100%; padding: 8px; font: inherit; margin: 6px 0 10px; }
+  .modal .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .filter-note { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
 </style>
 </head>
 <body>
@@ -91,6 +104,7 @@
 
     <div class="card">
       <h2>Spending by category</h2>
+      <p class="label" style="margin-top:-8px">Click a category to see its purchases. Click a purchase's category to change it.</p>
       <div id="categories"></div>
     </div>
 
@@ -101,6 +115,7 @@
 
     <div class="card">
       <h2>Transactions</h2>
+      <div id="filterNote" class="filter-note hidden"></div>
       <table>
         <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th class="num">Amount</th></tr></thead>
         <tbody id="txnBody"></tbody>
@@ -108,6 +123,30 @@
     </div>
   </div>
 </main>
+
+<!-- Change-category pop-up -->
+<div id="catModal" class="overlay hidden">
+  <div class="modal">
+    <h2>Change category</h2>
+    <div id="catTxnInfo" class="label"></div>
+    <label>Category
+      <select id="catSelect"></select>
+    </label>
+    <div id="newCatWrap" class="hidden">
+      <label>New category name
+        <input type="text" id="newCatInput" maxlength="40" placeholder="e.g. Coffee, Kids, Gas">
+      </label>
+    </div>
+    <label><input type="checkbox" id="catForStore" checked> Always use this for <b id="catStoreName"></b></label>
+    <div id="removeRuleWrap" class="hidden" style="margin-top:10px">
+      <button id="removeRuleBtn">Stop auto-sorting this store</button>
+    </div>
+    <div class="row">
+      <button id="catCancel">Cancel</button>
+      <button id="catSave" class="primary">Save</button>
+    </div>
+  </div>
+</div>
 
 <script>
 const money = n => (n ?? 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -222,6 +261,76 @@ $("disconnectBtn").onclick = async () => {
   location.reload();
 };
 
+// ---- Your own categories ----
+let lastSummary = null;
+let categoryFilter = null;
+let editingTxn = null;
+
+function openCategoryEditor(id) {
+  const txn = lastSummary.transactions.find(x => x.id === id);
+  if (!txn) return;
+  editingTxn = txn;
+  $("catTxnInfo").textContent = `${txn.date} · ${txn.name} · ${money(Math.abs(txn.amount))}`;
+  $("catStoreName").textContent = txn.name;
+  const names = lastSummary.all_categories;
+  $("catSelect").innerHTML = names.map(c =>
+    `<option ${c === txn.category ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")
+    + `<option value="__new__">+ New category…</option>`;
+  $("newCatInput").value = "";
+  show("newCatWrap", false);
+  $("catForStore").checked = true;
+  show("removeRuleWrap", !!txn.has_rule);
+  show("catModal");
+}
+$("catSelect").onchange = () => {
+  show("newCatWrap", $("catSelect").value === "__new__");
+  if ($("catSelect").value === "__new__") $("newCatInput").focus();
+};
+$("catCancel").onclick = () => show("catModal", false);
+$("catModal").onclick = (e) => { if (e.target.id === "catModal") show("catModal", false); };
+$("catSave").onclick = async () => {
+  const category = $("catSelect").value === "__new__" ? $("newCatInput").value : $("catSelect").value;
+  try {
+    await api("api/set-category", { method: "POST", body: JSON.stringify({
+      transaction_id: editingTxn.id, category, apply_to_merchant: $("catForStore").checked }) });
+    show("catModal", false);
+    await loadSummary($("monthPicker").value);
+  } catch (e) { alertInModal(e.message); }
+};
+$("removeRuleBtn").onclick = async () => {
+  await api("api/remove-store-rule", { method: "POST", body: JSON.stringify({ transaction_id: editingTxn.id }) });
+  show("catModal", false);
+  await loadSummary($("monthPicker").value);
+};
+function alertInModal(text) { $("catTxnInfo").innerHTML = `<span style="color:var(--out)">${escapeHtml(text)}</span>`; }
+
+function setFilter(cat) {
+  categoryFilter = (categoryFilter === cat) ? null : cat;
+  drawTransactions();
+}
+
+function drawTransactions() {
+  const d = lastSummary;
+  document.querySelectorAll(".bar-row").forEach(r => r.classList.toggle("active", r.dataset.cat === categoryFilter));
+  const list = categoryFilter ? d.transactions.filter(t => t.category === categoryFilter) : d.transactions;
+  if (categoryFilter) {
+    $("filterNote").innerHTML = `Showing only <b>${escapeHtml(categoryFilter)}</b> · <a href="#" id="clearFilter">show all</a>`;
+    show("filterNote");
+    $("clearFilter").onclick = (e) => { e.preventDefault(); setFilter(categoryFilter); };
+  } else { show("filterNote", false); }
+  $("txnBody").innerHTML = list.length
+    ? list.map(t => `
+        <tr>
+          <td>${t.date}</td>
+          <td>${escapeHtml(t.name)}${t.pending ? '<span class="pending">pending</span>' : ""}</td>
+          <td><button class="cat-btn" data-id="${t.id}" title="Click to change">${escapeHtml(t.category)}</button>${t.has_rule ? '<span class="rule-dot" title="Always sorted this way">●</span>' : ""}</td>
+          <td class="label">${escapeHtml(t.account)}</td>
+          <td class="num ${t.amount > 0 ? "out" : "in"}">${t.amount > 0 ? "-" : "+"}${money(Math.abs(t.amount))}</td>
+        </tr>`).join("")
+    : `<tr><td colspan="5" class="label">No transactions.</td></tr>`;
+  document.querySelectorAll(".cat-btn").forEach(b => b.onclick = () => openCategoryEditor(b.dataset.id));
+}
+
 // ---- Draw the dashboard ----
 async function loadSummary(month) {
   const d = await api("api/summary" + (month ? "?month=" + month : ""));
@@ -239,8 +348,8 @@ async function loadSummary(month) {
   const max = Math.max(1, ...d.categories.map(c => c.total));
   $("categories").innerHTML = d.categories.length
     ? d.categories.map(c => `
-        <div class="bar-row">
-          <div>${c.category}</div>
+        <div class="bar-row" data-cat="${escapeHtml(c.category)}">
+          <div>${escapeHtml(c.category)}</div>
           <div><div class="bar" style="width:${(c.total / max) * 100}%"></div></div>
           <div class="num">${money(c.total)}</div>
         </div>`).join("")
@@ -254,16 +363,10 @@ async function loadSummary(month) {
       ${a.available != null ? `<div class="label">Available: ${money(a.available)}</div>` : ""}
     </div>`).join("");
 
-  $("txnBody").innerHTML = d.transactions.length
-    ? d.transactions.map(t => `
-        <tr>
-          <td>${t.date}</td>
-          <td>${escapeHtml(t.name)}${t.pending ? '<span class="pending">pending</span>' : ""}</td>
-          <td>${t.category}</td>
-          <td class="label">${escapeHtml(t.account)}</td>
-          <td class="num ${t.amount > 0 ? "out" : "in"}">${t.amount > 0 ? "-" : "+"}${money(Math.abs(t.amount))}</td>
-        </tr>`).join("")
-    : `<tr><td colspan="5" class="label">No transactions this month.</td></tr>`;
+  document.querySelectorAll(".bar-row").forEach(r => r.onclick = () => setFilter(r.dataset.cat));
+  lastSummary = d;
+  if (categoryFilter && !d.transactions.some(x => x.category === categoryFilter)) categoryFilter = null;
+  drawTransactions();
 }
 
 function escapeHtml(s) {
